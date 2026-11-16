@@ -1,12 +1,17 @@
 package com.example.ui
 
 import android.Manifest
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -14,65 +19,63 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
-import com.example.data.model.ThreatAnalysisResult
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Lan
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Lan
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.Security
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.ui.screens.ScamAcademyScreen
+import com.example.R
+import com.example.ui.components.CyberAmbientBackdrop
+import com.example.ui.components.CyberBrandGradient
+import com.example.ui.components.CyberFloatingBottomBar
+import com.example.ui.screens.HomeDashboardScreen
+import com.example.ui.screens.OnboardingScreen
+import com.example.ui.screens.ProtectionHubScreen
+import com.example.ui.screens.ScanResultScreen
 import com.example.ui.screens.ScannerScreen
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.ThreatGraphScreen
-import com.example.ui.screens.ThreatVaultScreen
-import com.example.ui.theme.AccentBlue
-import com.example.ui.theme.DevModeAmber
-import com.example.ui.theme.JetBrainsMono
+import com.example.ui.theme.CyberBlue
+import com.example.ui.theme.CyberCyan
+import com.example.ui.theme.CyberSurface
 import com.example.ui.theme.SpaceGrotesk
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScamShieldApp(
   viewModel: ScamShieldViewModel,
@@ -82,7 +85,13 @@ fun ScamShieldApp(
   val colors = MaterialTheme.colorScheme
   val isDark = colors.background.red < 0.5f
 
+  val hasCompletedOnboarding by viewModel.hasCompletedOnboarding.collectAsStateWithLifecycle()
+  val isViewingScanResult by viewModel.isViewingScanResult.collectAsStateWithLifecycle()
   val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
+  val protectionSubTab by viewModel.protectionSubTab.collectAsStateWithLifecycle()
+  val dashboardMetrics by viewModel.dashboardMetrics.collectAsStateWithLifecycle()
+  val isDarkThemePref by viewModel.isDarkTheme.collectAsStateWithLifecycle()
+
   val inputText by viewModel.inputText.collectAsStateWithLifecycle()
   val inputUrl by viewModel.inputUrl.collectAsStateWithLifecycle()
   val isAnalyzing by viewModel.isAnalyzing.collectAsStateWithLifecycle()
@@ -92,13 +101,14 @@ fun ScamShieldApp(
 
   val isDevMode by viewModel.isDevMode.collectAsStateWithLifecycle()
   val isBackgroundGuardian by viewModel.isBackgroundGuardian.collectAsStateWithLifecycle()
-  val isLiveChipActive by viewModel.isLiveChipActive.collectAsStateWithLifecycle()
   val isSamsungNowbarEnabled by viewModel.isSamsungNowbarEnabled.collectAsStateWithLifecycle()
   val hasNotificationPermission by viewModel.hasNotificationPermission.collectAsStateWithLifecycle()
   val isNotificationBannerDismissed by viewModel.isNotificationBannerDismissed.collectAsStateWithLifecycle()
   val isPrivacyMode by viewModel.isPrivacyMode.collectAsStateWithLifecycle()
   val isAutomationMode by viewModel.isAutomationMode.collectAsStateWithLifecycle()
+  val isBankingPrivacyShield by viewModel.isBankingPrivacyShieldEnabled.collectAsStateWithLifecycle()
   val isBankingPrivacyActive by viewModel.isBankingPrivacyActive.collectAsStateWithLifecycle()
+  val detectedBankingAppName by viewModel.detectedBankingAppName.collectAsStateWithLifecycle()
   val latestAutoScanResult by viewModel.latestAutoScanResult.collectAsStateWithLifecycle()
   val isAccessibilityEnabled by viewModel.isAccessibilityEnabled.collectAsStateWithLifecycle()
   val isAccessibilityBannerDismissed by viewModel.isAccessibilityBannerDismissed.collectAsStateWithLifecycle()
@@ -115,259 +125,172 @@ fun ScamShieldApp(
     viewModel.onNotificationPermissionResult(isGranted, context)
   }
 
+  val requestNotifPermission: () -> Unit = {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    } else {
+      viewModel.onNotificationPermissionResult(true, context)
+    }
+  }
+
+  // Screen 1: Onboarding Flow
+  if (!hasCompletedOnboarding) {
+    OnboardingScreen(
+      onFinishOnboarding = viewModel::completeOnboarding,
+      modifier = modifier
+    )
+    return
+  }
+
+  // Screen 3: Scan Result Overlay Screen
+  if (isViewingScanResult && currentResult != null) {
+    val result = currentResult!!
+    val statusPadding = WindowInsets.statusBars.asPaddingValues()
+    val navPadding = WindowInsets.navigationBars.asPaddingValues()
+    CyberAmbientBackdrop(modifier = modifier) {
+      Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+      ) {
+        Box(
+          modifier = Modifier
+            .fillMaxSize()
+            .widthIn(max = 760.dp)
+        ) {
+          ScanResultScreen(
+            result = result,
+            isDevMode = isDevMode,
+            isAccessibilityEnabled = isAccessibilityEnabled,
+            onBack = viewModel::closeScanResult,
+            contentPadding = PaddingValues(
+              top = statusPadding.calculateTopPadding(),
+              bottom = navPadding.calculateBottomPadding()
+            )
+          )
+        }
+      }
+    }
+    return
+  }
+
+  // Back button from secondary tabs returns to Home (Tab 0)
   if (selectedTab != 0) {
     BackHandler {
       viewModel.selectTab(0)
     }
   }
 
-  BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-    val isWideScreen = maxWidth >= 720.dp
+  val statusTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
-    if (isWideScreen) {
-      // Wide Screen (Tablet / Foldable Unfolded / Landscape) Layout with Side NavigationRail
-      Row(
-        modifier = Modifier
-          .fillMaxSize()
-          .background(colors.background)
-      ) {
-        NavigationRail(
-          modifier = Modifier
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .testTag("wide_nav_rail"),
-          containerColor = colors.surface,
-          contentColor = colors.onSurface,
-          header = {
-            Column(
-              horizontalAlignment = Alignment.CenterHorizontally,
-              modifier = Modifier.padding(top = 16.dp, bottom = 12.dp)
-            ) {
-              Box(
-                modifier = Modifier
-                  .size(44.dp)
-                  .clip(RoundedCornerShape(12.dp))
-                  .background(AccentBlue.copy(alpha = 0.15f))
-                  .border(1.dp, AccentBlue.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center
+  CyberAmbientBackdrop(modifier = modifier) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+      val isWideScreen = maxWidth >= 720.dp
+
+      if (isWideScreen) {
+        // Wide / Foldable / Tablet Layout with Side NavigationRail
+        Row(modifier = Modifier.fillMaxSize()) {
+          NavigationRail(
+            modifier = Modifier
+              .windowInsetsPadding(WindowInsets.statusBars)
+              .windowInsetsPadding(WindowInsets.navigationBars)
+              .testTag("wide_nav_rail"),
+            containerColor = if (isDark) CyberSurface else colors.surface,
+            contentColor = colors.onSurface,
+            header = {
+              Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(top = 12.dp, bottom = 12.dp)
               ) {
-                Icon(
-                  imageVector = Icons.Filled.Security,
-                  contentDescription = "ScamShield 360",
-                  tint = AccentBlue,
-                  modifier = Modifier.size(26.dp)
+                Box(
+                  modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .border(1.5.dp, CyberBrandGradient, CircleShape)
+                    .padding(6.dp),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Image(
+                    painter = painterResource(id = R.drawable.ic_scamshield_logo),
+                    contentDescription = "ScamShield 360",
+                    modifier = Modifier.fillMaxSize().clip(CircleShape)
+                  )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                  text = "Shield 360",
+                  fontFamily = SpaceGrotesk,
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 11.sp,
+                  color = CyberCyan
                 )
               }
-              Spacer(modifier = Modifier.height(6.dp))
-              Text(
-                text = "ScamShield",
-                fontFamily = SpaceGrotesk,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
-                color = colors.onSurface
+            }
+          ) {
+            val railItems = listOf(
+              Triple(0, "Home", Pair(Icons.Filled.Home, Icons.Outlined.Home)),
+              Triple(1, "Analytics", Pair(Icons.AutoMirrored.Filled.ShowChart, Icons.AutoMirrored.Filled.ShowChart)),
+              Triple(2, "Scanner", Pair(Icons.Filled.AutoAwesome, Icons.Filled.AutoAwesome)),
+              Triple(3, "Protection", Pair(Icons.Filled.Shield, Icons.Outlined.Shield)),
+              Triple(4, "Settings", Pair(Icons.Filled.Settings, Icons.Outlined.Settings))
+            )
+
+            railItems.forEach { (idx, label, icons) ->
+              NavigationRailItem(
+                selected = selectedTab == idx,
+                onClick = { viewModel.selectTab(idx) },
+                icon = {
+                  Icon(
+                    imageVector = if (selectedTab == idx) icons.first else icons.second,
+                    contentDescription = label,
+                    modifier = Modifier.size(22.dp)
+                  )
+                },
+                label = {
+                  Text(label, fontFamily = SpaceGrotesk, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                },
+                colors = NavigationRailItemDefaults.colors(
+                  selectedIconColor = Color.White,
+                  selectedTextColor = CyberCyan,
+                  indicatorColor = CyberBlue,
+                  unselectedIconColor = colors.onSurfaceVariant,
+                  unselectedTextColor = colors.onSurfaceVariant
+                )
+              )
+            }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            IconButton(
+              onClick = viewModel::toggleTheme,
+              modifier = Modifier
+                .padding(bottom = 16.dp)
+                .size(48.dp)
+            ) {
+              Icon(
+                imageVector = if (isDark) Icons.Default.LightMode else Icons.Default.DarkMode,
+                contentDescription = "Toggle Theme",
+                tint = colors.onSurfaceVariant
               )
             }
           }
-        ) {
-          Spacer(modifier = Modifier.height(8.dp))
 
-          NavigationRailItem(
-            selected = selectedTab == 0,
-            onClick = { viewModel.selectTab(0) },
-            icon = {
-              Icon(
-                imageVector = if (selectedTab == 0) Icons.Filled.Security else Icons.Outlined.Security,
-                contentDescription = "Scanner",
-                modifier = Modifier.size(22.dp)
-              )
-            },
-            label = {
-              Text("Scanner", fontFamily = SpaceGrotesk, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-            },
-            colors = NavigationRailItemDefaults.colors(
-              selectedIconColor = colors.surface,
-              selectedTextColor = AccentBlue,
-              indicatorColor = AccentBlue,
-              unselectedIconColor = colors.onSurfaceVariant,
-              unselectedTextColor = colors.onSurfaceVariant
-            )
-          )
-
-          NavigationRailItem(
-            selected = selectedTab == 1,
-            onClick = { viewModel.selectTab(1) },
-            icon = {
-              Icon(
-                imageVector = if (selectedTab == 1) Icons.Filled.Lan else Icons.Outlined.Lan,
-                contentDescription = "Inspection",
-                modifier = Modifier.size(22.dp)
-              )
-            },
-            label = {
-              Text("Inspection", fontFamily = SpaceGrotesk, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-            },
-            colors = NavigationRailItemDefaults.colors(
-              selectedIconColor = colors.surface,
-              selectedTextColor = AccentBlue,
-              indicatorColor = AccentBlue,
-              unselectedIconColor = colors.onSurfaceVariant,
-              unselectedTextColor = colors.onSurfaceVariant
-            )
-          )
-
-          NavigationRailItem(
-            selected = selectedTab == 2,
-            onClick = { viewModel.selectTab(2) },
-            icon = {
-              Icon(
-                imageVector = if (selectedTab == 2) Icons.Filled.School else Icons.Outlined.School,
-                contentDescription = "Academy",
-                modifier = Modifier.size(22.dp)
-              )
-            },
-            label = {
-              Text("Academy", fontFamily = SpaceGrotesk, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-            },
-            colors = NavigationRailItemDefaults.colors(
-              selectedIconColor = colors.surface,
-              selectedTextColor = AccentBlue,
-              indicatorColor = AccentBlue,
-              unselectedIconColor = colors.onSurfaceVariant,
-              unselectedTextColor = colors.onSurfaceVariant
-            )
-          )
-
-          NavigationRailItem(
-            selected = selectedTab == 3,
-            onClick = { viewModel.selectTab(3) },
-            icon = {
-              Icon(
-                imageVector = if (selectedTab == 3) Icons.Filled.History else Icons.Outlined.History,
-                contentDescription = "Vault",
-                modifier = Modifier.size(22.dp)
-              )
-            },
-            label = {
-              Text("Vault", fontFamily = SpaceGrotesk, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-            },
-            colors = NavigationRailItemDefaults.colors(
-              selectedIconColor = colors.surface,
-              selectedTextColor = AccentBlue,
-              indicatorColor = AccentBlue,
-              unselectedIconColor = colors.onSurfaceVariant,
-              unselectedTextColor = colors.onSurfaceVariant
-            )
-          )
-
-          Spacer(modifier = Modifier.weight(1f))
-
-          // Theme toggle at bottom of rail
-          IconButton(
-            onClick = { viewModel.toggleTheme() },
-            modifier = Modifier
-              .padding(bottom = 16.dp)
-              .size(48.dp)
-          ) {
-            Icon(
-              imageVector = if (isDark) Icons.Default.LightMode else Icons.Default.DarkMode,
-              contentDescription = "Toggle Theme",
-              tint = colors.onSurfaceVariant
-            )
-          }
-        }
-
-        // Screen content beside the rail
-        Scaffold(
-          modifier = Modifier.weight(1f),
-          containerColor = colors.background,
-          topBar = {
-            TopAppBar(
-              title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                  Text(
-                    text = when (selectedTab) {
-                      0 -> "ScamShield Threat Scanner"
-                      1 -> "Deep Threat Inspection"
-                      2 -> "Scam Defense Academy"
-                      3 -> "Encrypted Threat Vault"
-                      else -> "ScamShield 360"
-                    },
-                    fontFamily = SpaceGrotesk,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    color = colors.onBackground
-                  )
-                }
-              },
-              actions = {
-                IconButton(
-                  onClick = { viewModel.launchAssistantOverlayOverAnyApp(context) },
-                  modifier = Modifier
-                    .size(48.dp)
-                    .testTag("appbar_quick_scan_button")
-                ) {
-                  Icon(
-                    imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = "Quick Screen Scan Over Any App",
-                    tint = AccentBlue,
-                    modifier = Modifier.size(22.dp)
-                  )
-                }
-
-                Box(
-                  modifier = Modifier
-                    .padding(end = 16.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .border(
-                      1.dp,
-                      if (isDevMode) DevModeAmber else colors.outline,
-                      RoundedCornerShape(8.dp)
-                    )
-                    .background(if (isDevMode) DevModeAmber.copy(alpha = 0.15f) else colors.surface)
-                    .clickable { viewModel.toggleDevMode() }
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                    .testTag("dev_mode_toggle")
-                ) {
-                  Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                      imageVector = Icons.Default.Build,
-                      contentDescription = null,
-                      tint = if (isDevMode) DevModeAmber else colors.onSurfaceVariant,
-                      modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                      text = if (isDevMode) "Dev Mode" else "Normal Mode",
-                      fontFamily = JetBrainsMono,
-                      fontSize = 11.sp,
-                      fontWeight = FontWeight.Bold,
-                      color = if (isDevMode) DevModeAmber else colors.onSurfaceVariant
-                    )
-                  }
-                }
-              },
-              colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = colors.background,
-                titleContentColor = colors.onBackground
-              )
-            )
-          }
-        ) { paddingValues ->
           Box(
             modifier = Modifier
-              .fillMaxSize()
-              .background(colors.background),
+              .weight(1f)
+              .fillMaxSize(),
             contentAlignment = Alignment.TopCenter
           ) {
             Box(
               modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 760.dp)
+                .widthIn(max = 800.dp)
             ) {
-              AppTabContent(
+              MainTabContent(
                 selectedTab = selectedTab,
+                protectionSubTab = protectionSubTab,
                 viewModel = viewModel,
-                context = context,
-                paddingValues = paddingValues,
+                dashboardMetrics = dashboardMetrics,
+                isDarkTheme = isDarkThemePref ?: isDark,
                 inputText = inputText,
                 inputUrl = inputUrl,
                 isAnalyzing = isAnalyzing,
@@ -377,9 +300,10 @@ fun ScamShieldApp(
                 isDevMode = isDevMode,
                 isPrivacyMode = isPrivacyMode,
                 isAutomationMode = isAutomationMode,
+                isBankingPrivacyShield = isBankingPrivacyShield,
                 isBankingPrivacyActive = isBankingPrivacyActive,
+                detectedBankingAppName = detectedBankingAppName,
                 isBackgroundGuardian = isBackgroundGuardian,
-                isLiveChipActive = isLiveChipActive,
                 isSamsungNowbarEnabled = isSamsungNowbarEnabled,
                 hasNotificationPermission = hasNotificationPermission,
                 isNotificationBannerDismissed = isNotificationBannerDismissed,
@@ -391,224 +315,27 @@ fun ScamShieldApp(
                 typosquatInput = typosquatInput,
                 typosquatResult = typosquatResult,
                 userQuizAnswers = userQuizAnswers,
-                notificationPermissionLauncher = notificationPermissionLauncher
+                onRequestNotificationPermission = requestNotifPermission,
+                contentPadding = PaddingValues(top = statusTopPadding)
               )
             }
           }
         }
-      }
-    } else {
-      // Standard Phone Layout with Responsive TopBar and Bottom NavigationBar
-      Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = colors.background,
-        topBar = {
-          TopAppBar(
-            title = {
-              Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                  text = "ScamShield",
-                  fontFamily = SpaceGrotesk,
-                  fontWeight = FontWeight.Bold,
-                  fontSize = 18.sp,
-                  color = colors.onBackground
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                  text = "360",
-                  fontFamily = SpaceGrotesk,
-                  fontWeight = FontWeight.Bold,
-                  fontSize = 18.sp,
-                  color = AccentBlue
-                )
-              }
-            },
-            actions = {
-              // Light / Dark Theme Toggle Button with 48dp touch target
-              IconButton(
-                onClick = { viewModel.toggleTheme() },
-                modifier = Modifier
-                  .size(48.dp)
-                  .testTag("theme_toggle_button")
-              ) {
-                Icon(
-                  imageVector = if (isDark) Icons.Default.LightMode else Icons.Default.DarkMode,
-                  contentDescription = if (isDark) "Switch to Light Theme" else "Switch to Dark Theme",
-                  tint = colors.onSurface,
-                  modifier = Modifier.size(20.dp)
-                )
-              }
-
-              // Assistant Quick Scan Screen Button (Overlay over any app)
-              IconButton(
-                onClick = { viewModel.launchAssistantOverlayOverAnyApp(context) },
-                modifier = Modifier
-                  .size(48.dp)
-                  .testTag("appbar_quick_scan_button")
-              ) {
-                Icon(
-                  imageVector = Icons.Default.AutoAwesome,
-                  contentDescription = "Quick Screen Scan Over Any App",
-                  tint = AccentBlue,
-                  modifier = Modifier.size(20.dp)
-                )
-              }
-
-              // Dev Mode / Normal Mode Toggle Pill
-              Box(
-                modifier = Modifier
-                  .padding(end = 12.dp)
-                  .clip(RoundedCornerShape(8.dp))
-                  .border(
-                    1.dp,
-                    if (isDevMode) DevModeAmber else colors.outline,
-                    RoundedCornerShape(8.dp)
-                  )
-                  .background(if (isDevMode) DevModeAmber.copy(alpha = 0.15f) else colors.surface)
-                  .clickable { viewModel.toggleDevMode() }
-                  .padding(horizontal = 8.dp, vertical = 6.dp)
-                  .testTag("dev_mode_toggle")
-              ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                  Icon(
-                    imageVector = Icons.Default.Build,
-                    contentDescription = null,
-                    tint = if (isDevMode) DevModeAmber else colors.onSurfaceVariant,
-                    modifier = Modifier.size(13.dp)
-                  )
-                  Spacer(modifier = Modifier.width(4.dp))
-                  Text(
-                    text = if (isDevMode) "Dev" else "Normal",
-                    fontFamily = JetBrainsMono,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isDevMode) DevModeAmber else colors.onSurfaceVariant
-                  )
-                }
-              }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(
-              containerColor = colors.background,
-              titleContentColor = colors.onBackground
-            )
-          )
-        },
-        bottomBar = {
-          NavigationBar(
-            modifier = Modifier
-              .fillMaxWidth()
-              .windowInsetsPadding(WindowInsets.navigationBars)
-              .testTag("bottom_nav_bar"),
-            containerColor = colors.surface,
-            contentColor = colors.onSurface,
-            tonalElevation = 8.dp
-          ) {
-            NavigationBarItem(
-              selected = selectedTab == 0,
-              onClick = { viewModel.selectTab(0) },
-              icon = {
-                Icon(
-                  imageVector = if (selectedTab == 0) Icons.Filled.Security else Icons.Outlined.Security,
-                  contentDescription = "Scanner",
-                  modifier = Modifier.size(22.dp)
-                )
-              },
-              label = {
-                Text("Scanner", fontFamily = SpaceGrotesk, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-              },
-              colors = NavigationBarItemDefaults.colors(
-                selectedIconColor = colors.surface,
-                selectedTextColor = AccentBlue,
-                indicatorColor = AccentBlue,
-                unselectedIconColor = colors.onSurfaceVariant,
-                unselectedTextColor = colors.onSurfaceVariant
-              )
-            )
-
-            NavigationBarItem(
-              selected = selectedTab == 1,
-              onClick = { viewModel.selectTab(1) },
-              icon = {
-                Icon(
-                  imageVector = if (selectedTab == 1) Icons.Filled.Lan else Icons.Outlined.Lan,
-                  contentDescription = "Inspection",
-                  modifier = Modifier.size(22.dp)
-                )
-              },
-              label = {
-                Text("Inspection", fontFamily = SpaceGrotesk, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-              },
-              colors = NavigationBarItemDefaults.colors(
-                selectedIconColor = colors.surface,
-                selectedTextColor = AccentBlue,
-                indicatorColor = AccentBlue,
-                unselectedIconColor = colors.onSurfaceVariant,
-                unselectedTextColor = colors.onSurfaceVariant
-              )
-            )
-
-            NavigationBarItem(
-              selected = selectedTab == 2,
-              onClick = { viewModel.selectTab(2) },
-              icon = {
-                Icon(
-                  imageVector = if (selectedTab == 2) Icons.Filled.School else Icons.Outlined.School,
-                  contentDescription = "Academy",
-                  modifier = Modifier.size(22.dp)
-                )
-              },
-              label = {
-                Text("Academy", fontFamily = SpaceGrotesk, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-              },
-              colors = NavigationBarItemDefaults.colors(
-                selectedIconColor = colors.surface,
-                selectedTextColor = AccentBlue,
-                indicatorColor = AccentBlue,
-                unselectedIconColor = colors.onSurfaceVariant,
-                unselectedTextColor = colors.onSurfaceVariant
-              )
-            )
-
-            NavigationBarItem(
-              selected = selectedTab == 3,
-              onClick = { viewModel.selectTab(3) },
-              icon = {
-                Icon(
-                  imageVector = if (selectedTab == 3) Icons.Filled.History else Icons.Outlined.History,
-                  contentDescription = "Vault",
-                  modifier = Modifier.size(22.dp)
-                )
-              },
-              label = {
-                Text("Vault", fontFamily = SpaceGrotesk, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-              },
-              colors = NavigationBarItemDefaults.colors(
-                selectedIconColor = colors.surface,
-                selectedTextColor = AccentBlue,
-                indicatorColor = AccentBlue,
-                unselectedIconColor = colors.onSurfaceVariant,
-                unselectedTextColor = colors.onSurfaceVariant
-              )
-            )
-          }
-        }
-      ) { paddingValues ->
-        Box(
-          modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background),
-          contentAlignment = Alignment.TopCenter
-        ) {
+      } else {
+        // Mobile Portrait Layout with Floating Cyber Bottom Navigation Bar
+        Box(modifier = Modifier.fillMaxSize()) {
           Box(
             modifier = Modifier
               .fillMaxSize()
-              .widthIn(max = 700.dp)
+              .widthIn(max = 680.dp)
+              .align(Alignment.TopCenter)
           ) {
-            AppTabContent(
+            MainTabContent(
               selectedTab = selectedTab,
+              protectionSubTab = protectionSubTab,
               viewModel = viewModel,
-              context = context,
-              paddingValues = paddingValues,
+              dashboardMetrics = dashboardMetrics,
+              isDarkTheme = isDarkThemePref ?: isDark,
               inputText = inputText,
               inputUrl = inputUrl,
               isAnalyzing = isAnalyzing,
@@ -618,9 +345,10 @@ fun ScamShieldApp(
               isDevMode = isDevMode,
               isPrivacyMode = isPrivacyMode,
               isAutomationMode = isAutomationMode,
+              isBankingPrivacyShield = isBankingPrivacyShield,
               isBankingPrivacyActive = isBankingPrivacyActive,
+              detectedBankingAppName = detectedBankingAppName,
               isBackgroundGuardian = isBackgroundGuardian,
-              isLiveChipActive = isLiveChipActive,
               isSamsungNowbarEnabled = isSamsungNowbarEnabled,
               hasNotificationPermission = hasNotificationPermission,
               isNotificationBannerDismissed = isNotificationBannerDismissed,
@@ -632,9 +360,16 @@ fun ScamShieldApp(
               typosquatInput = typosquatInput,
               typosquatResult = typosquatResult,
               userQuizAnswers = userQuizAnswers,
-              notificationPermissionLauncher = notificationPermissionLauncher
+              onRequestNotificationPermission = requestNotifPermission,
+              contentPadding = PaddingValues(top = statusTopPadding)
             )
           }
+
+          CyberFloatingBottomBar(
+            selectedTab = selectedTab,
+            onSelectTab = viewModel::selectTab,
+            modifier = Modifier.align(Alignment.BottomCenter)
+          )
         }
       }
     }
@@ -642,107 +377,156 @@ fun ScamShieldApp(
 }
 
 @Composable
-private fun AppTabContent(
+private fun MainTabContent(
   selectedTab: Int,
+  protectionSubTab: Int,
   viewModel: ScamShieldViewModel,
-  context: android.content.Context,
-  paddingValues: PaddingValues,
+  dashboardMetrics: DashboardSecurityMetrics,
+  isDarkTheme: Boolean,
   inputText: String,
   inputUrl: String,
   isAnalyzing: Boolean,
   analysisProgress: String,
-  currentResult: ThreatAnalysisResult?,
-  savedReports: List<ThreatAnalysisResult>,
+  currentResult: com.example.data.model.ThreatAnalysisResult?,
+  savedReports: List<com.example.data.model.ThreatAnalysisResult>,
   isDevMode: Boolean,
   isPrivacyMode: Boolean,
   isAutomationMode: Boolean,
+  isBankingPrivacyShield: Boolean,
   isBankingPrivacyActive: Boolean,
+  detectedBankingAppName: String?,
   isBackgroundGuardian: Boolean,
-  isLiveChipActive: Boolean,
   isSamsungNowbarEnabled: Boolean,
   hasNotificationPermission: Boolean,
   isNotificationBannerDismissed: Boolean,
   isAccessibilityEnabled: Boolean,
   isAccessibilityBannerDismissed: Boolean,
-  latestAutoScanResult: ThreatAnalysisResult?,
+  latestAutoScanResult: com.example.data.model.ThreatAnalysisResult?,
   defangInput: String,
   defangOutput: String,
   typosquatInput: String,
   typosquatResult: com.example.data.analyzer.DomainAnalysis?,
   userQuizAnswers: Map<Int, Int>,
-  notificationPermissionLauncher: androidx.activity.result.ActivityResultLauncher<String>
+  onRequestNotificationPermission: () -> Unit,
+  contentPadding: PaddingValues
 ) {
-  when (selectedTab) {
-    0 -> ScannerScreen(
-      inputText = inputText,
-      inputUrl = inputUrl,
-      isAnalyzing = isAnalyzing,
-      analysisProgress = analysisProgress,
-      currentResult = currentResult,
-      presets = viewModel.presets,
-      isDevMode = isDevMode,
-      isPrivacyMode = isPrivacyMode,
-      isAutomationMode = isAutomationMode,
-      isBankingPrivacyActive = isBankingPrivacyActive,
-      isBackgroundGuardian = isBackgroundGuardian,
-      isLiveChipActive = isLiveChipActive,
-      isSamsungNowbarEnabled = isSamsungNowbarEnabled,
-      hasNotificationPermission = hasNotificationPermission,
-      isNotificationBannerDismissed = isNotificationBannerDismissed,
-      isAccessibilityEnabled = isAccessibilityEnabled,
-      isAccessibilityBannerDismissed = isAccessibilityBannerDismissed,
-      latestAutoScanResult = latestAutoScanResult,
-      onRequestNotificationPermission = {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-          notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-          viewModel.onNotificationPermissionResult(true, context)
-        }
-      },
-      onDismissNotificationBanner = { viewModel.dismissNotificationBanner() },
-      onDismissAccessibilityBanner = { viewModel.dismissAccessibilityBanner() },
-      onInputTextChanged = viewModel::onInputTextChanged,
-      onInputUrlChanged = viewModel::onInputUrlChanged,
-      onClearInputs = viewModel::clearInputs,
-      onLoadPreset = viewModel::loadPreset,
-      onAnalyze = viewModel::analyzeCurrentPayload,
-      onOpenAssistantOverlay = { viewModel.launchAssistantOverlayOverAnyApp(context) },
-      onTogglePrivacyMode = viewModel::togglePrivacyMode,
-      onToggleAutomationMode = viewModel::toggleAutomationMode,
-      onToggleBackgroundGuardian = { viewModel.toggleBackgroundGuardian(context) },
-      onToggleSamsungNowbar = { viewModel.toggleSamsungNowbar(context) },
-      onOpenPromotionSettings = { viewModel.openPromotionSettings(context) },
-      contentPadding = paddingValues
-    )
+  val context = LocalContext.current
 
-    1 -> ThreatGraphScreen(
-      currentResult = currentResult,
-      defangInput = defangInput,
-      defangOutput = defangOutput,
-      typosquatInput = typosquatInput,
-      typosquatResult = typosquatResult,
-      isDevMode = isDevMode,
-      onDefangInputChanged = viewModel::updateDefangInput,
-      onDefangText = viewModel::defangText,
-      onRefangText = viewModel::refangText,
-      onTyposquatInputChanged = viewModel::updateTyposquatInput,
-      contentPadding = paddingValues
-    )
+  AnimatedContent(
+    targetState = selectedTab,
+    transitionSpec = { fadeIn() togetherWith fadeOut() },
+    label = "tab_transition"
+  ) { tab ->
+    when (tab) {
+      0 -> HomeDashboardScreen(
+        metrics = dashboardMetrics,
+        isDevMode = isDevMode,
+        isBankingPrivacyActive = isBankingPrivacyActive,
+        hasNotificationPermission = hasNotificationPermission,
+        latestAutoScanResult = latestAutoScanResult,
+        savedReportsCount = savedReports.size,
+        onNotificationClick = {
+          if (!hasNotificationPermission) {
+            onRequestNotificationPermission()
+          } else {
+            viewModel.selectTab(3)
+            viewModel.selectProtectionSubTab(0)
+          }
+        },
+        onOpenSmartScan = { viewModel.selectTab(2) },
+        onLaunchScreenOverlay = { viewModel.launchAssistantOverlayOverAnyApp(context) },
+        onOpenDomainAudit = { viewModel.selectTab(1) },
+        onOpenPrivacyShields = {
+          viewModel.selectTab(3)
+          viewModel.selectProtectionSubTab(0)
+        },
+        onOpenVault = viewModel::openProtectionVault,
+        onInspectLatestAlert = viewModel::selectReport,
+        onToggleDevMode = viewModel::toggleDevMode,
+        contentPadding = contentPadding
+      )
 
-    2 -> ScamAcademyScreen(
-      questions = viewModel.academyQuiz,
-      userAnswers = userQuizAnswers,
-      onAnswerSelected = viewModel::answerQuiz,
-      contentPadding = paddingValues
-    )
+      1 -> ThreatGraphScreen(
+        currentResult = currentResult,
+        savedReports = savedReports,
+        defangInput = defangInput,
+        defangOutput = defangOutput,
+        typosquatInput = typosquatInput,
+        typosquatResult = typosquatResult,
+        isDevMode = isDevMode,
+        onDefangInputChanged = viewModel::updateDefangInput,
+        onDefangText = viewModel::defangText,
+        onRefangText = viewModel::refangText,
+        onTyposquatInputChanged = viewModel::updateTyposquatInput,
+        contentPadding = contentPadding
+      )
 
-    3 -> ThreatVaultScreen(
-      reports = savedReports,
-      radarAlerts = viewModel.radarAlerts,
-      onSelectReport = viewModel::selectReport,
-      onDeleteReport = viewModel::deleteReport,
-      onClearAll = viewModel::clearAllReports,
-      contentPadding = paddingValues
-    )
+      2 -> ScannerScreen(
+        inputText = inputText,
+        inputUrl = inputUrl,
+        isAnalyzing = isAnalyzing,
+        analysisProgress = analysisProgress,
+        currentResult = currentResult,
+        presets = viewModel.presets,
+        hasNotificationPermission = hasNotificationPermission,
+        isNotificationBannerDismissed = isNotificationBannerDismissed,
+        isAccessibilityEnabled = isAccessibilityEnabled,
+        isAccessibilityBannerDismissed = isAccessibilityBannerDismissed,
+        latestAutoScanResult = latestAutoScanResult,
+        onRequestNotificationPermission = onRequestNotificationPermission,
+        onDismissNotificationBanner = viewModel::dismissNotificationBanner,
+        onDismissAccessibilityBanner = viewModel::dismissAccessibilityBanner,
+        onInputTextChanged = viewModel::onInputTextChanged,
+        onInputUrlChanged = viewModel::onInputUrlChanged,
+        onClearInputs = viewModel::clearInputs,
+        onLoadPreset = viewModel::loadPreset,
+        onAnalyze = { viewModel.analyzeCurrentPayload(showDelay = true, openResultScreen = true) },
+        onOpenCurrentResult = viewModel::openCurrentScanResult,
+        onOpenAssistantOverlay = { viewModel.launchAssistantOverlayOverAnyApp(context) },
+        contentPadding = contentPadding
+      )
+
+      3 -> ProtectionHubScreen(
+        selectedSubTab = protectionSubTab,
+        onSelectSubTab = viewModel::selectProtectionSubTab,
+        isBackgroundGuardian = isBackgroundGuardian,
+        isSamsungNowbarEnabled = isSamsungNowbarEnabled,
+        isPrivacyMode = isPrivacyMode,
+        isAutomationMode = isAutomationMode,
+        isAccessibilityEnabled = isAccessibilityEnabled,
+        isBankingPrivacyShield = isBankingPrivacyShield,
+        isBankingAppCurrentlyActive = isBankingPrivacyActive,
+        detectedBankingAppName = detectedBankingAppName,
+        savedReports = savedReports,
+        radarAlerts = viewModel.radarAlerts,
+        quizQuestions = viewModel.academyQuiz,
+        userQuizAnswers = userQuizAnswers,
+        onToggleBackgroundGuardian = { viewModel.toggleBackgroundGuardian(context) },
+        onToggleSamsungNowbar = { viewModel.toggleSamsungNowbar(context) },
+        onOpenPromotionSettings = { viewModel.openPromotionSettings(context) },
+        onTogglePrivacyMode = viewModel::togglePrivacyMode,
+        onToggleAutomationMode = viewModel::toggleAutomationMode,
+        onToggleBankingPrivacyShield = viewModel::toggleBankingPrivacyShield,
+        onSelectReport = viewModel::selectReport,
+        onDeleteReport = viewModel::deleteReport,
+        onClearAllReports = viewModel::clearAllReports,
+        onAnswerQuiz = viewModel::answerQuiz,
+        contentPadding = contentPadding
+      )
+
+      4 -> SettingsScreen(
+        isDarkTheme = isDarkTheme,
+        isDevMode = isDevMode,
+        hasNotificationPermission = hasNotificationPermission,
+        isAccessibilityEnabled = isAccessibilityEnabled,
+        onToggleTheme = viewModel::toggleTheme,
+        onToggleDevMode = viewModel::toggleDevMode,
+        onRequestNotificationPermission = onRequestNotificationPermission,
+        onOpenPromotionSettings = { viewModel.openPromotionSettings(context) },
+        onLaunchOverlay = { viewModel.launchAssistantOverlayOverAnyApp(context) },
+        onReplayOnboarding = viewModel::replayOnboarding,
+        contentPadding = contentPadding
+      )
+    }
   }
 }

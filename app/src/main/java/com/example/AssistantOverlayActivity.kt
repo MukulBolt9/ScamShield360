@@ -20,8 +20,11 @@ class AssistantOverlayActivity : ComponentActivity() {
       ?: intent?.getStringExtra("scan_text")
       ?: ""
 
+    val prefs = getSharedPreferences("scamshield_user_prefs", android.content.Context.MODE_PRIVATE)
+    val isDark = if (prefs.contains("is_dark_theme")) prefs.getBoolean("is_dark_theme", true) else true
+
     setContent {
-      MyApplicationTheme(darkTheme = isSystemInDarkTheme()) {
+      MyApplicationTheme(darkTheme = isDark) {
         AssistantOverlaySheet(
           initialSharedText = initialSharedText,
           onDismiss = { finish() },

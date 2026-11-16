@@ -2,56 +2,77 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Light Theme Palette
-val LightBg = Color(0xFFF8FAFC)
-val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceElevated = Color(0xFFF1F5F9)
-val LightBorder = Color(0xFFE2E8F0)
-val LightDivider = Color(0xFFCBD5E1)
-val LightTextPrimary = Color(0xFF0F172A)
-val LightTextSecondary = Color(0xFF475569)
-val LightTextMuted = Color(0xFF64748B)
+// Cybera-Inspired Futuristic Cyber Palette (Dark Primary Experience)
+val CyberBg = Color(0xFF071426)
+val CyberBgSecondary = Color(0xFF0B1B2D)
+val CyberSurface = Color(0xFF0E2034)
+val CyberCard = Color(0xFF14283A)
+val CyberCardElevated = Color(0xFF19324A)
+val CyberBorder = Color(0xFF213C56)
+val CyberDivider = Color(0xFF1A3147)
 
-// Dark Theme Palette
-val DarkBg = Color(0xFF0C1017)
-val DarkSurface = Color(0xFF141923)
-val DarkSurfaceElevated = Color(0xFF1C2230)
-val DarkBorder = Color(0xFF263042)
-val DarkDivider = Color(0xFF1F2837)
-val DarkTextPrimary = Color(0xFFF1F5F9)
-val DarkTextSecondary = Color(0xFF94A3B8)
-val DarkTextMuted = Color(0xFF64748B)
+// Brand & Neon Gradient Accents
+val CyberCyan = Color(0xFF15D9E8)
+val CyberBlue = Color(0xFF287BEA)
+val CyberPurple = Color(0xFF6545E8)
+val CyberSuccess = Color(0xFF35D6A0)
+val CyberTealGlow = Color(0xFF0D4E63)
+
+// Text Tokens (Dark)
+val CyberTextPrimary = Color(0xFFF5F7FC)
+val CyberTextSecondary = Color(0xFF9BAFC1)
+val CyberTextMuted = Color(0xFF647D94)
+
+// Light Theme Palette (Clean Aerospace Light Mode Alternative)
+val LightBg = Color(0xFFF4F8FC)
+val LightSurface = Color(0xFFFFFFFF)
+val LightSurfaceElevated = Color(0xFFEBF2F9)
+val LightBorder = Color(0xFFD5E1EE)
+val LightDivider = Color(0xFFE2EBF4)
+val LightTextPrimary = Color(0xFF071426)
+val LightTextSecondary = Color(0xFF475D73)
+val LightTextMuted = Color(0xFF6B8196)
+
+// Legacy / Semantic Mappings preserved for compatibility across components
+val DarkBg = CyberBg
+val DarkSurface = CyberSurface
+val DarkSurfaceElevated = CyberCard
+val DarkBorder = CyberBorder
+val DarkDivider = CyberDivider
+val DarkTextPrimary = CyberTextPrimary
+val DarkTextSecondary = CyberTextSecondary
+val DarkTextMuted = CyberTextMuted
 
 // Accents
-val AccentBlue = Color(0xFF2563EB)
-val AccentBlueSoft = Color(0xFF3B82F6)
+val AccentBlue = CyberBlue
+val AccentBlueSoft = CyberCyan
 val AccentBlueContainerLight = Color(0xFFDBEAFE)
-val AccentBlueContainerDark = Color(0xFF1E3A5F)
+val AccentBlueContainerDark = Color(0xFF132D4A)
 
 // Semantic Risk Colors
-val StatusSafe = Color(0xFF10B981)
-val StatusSafeContainerDark = Color(0xFF092E24)
-val StatusSafeContainerLight = Color(0xFFECFDF5)
+val StatusSafe = Color(0xFF35D6A0)
+val StatusSafeContainerDark = Color(0xFF0B352D)
+val StatusSafeContainerLight = Color(0xFFE8FAF3)
 
-val StatusSuspicious = Color(0xFFF59E0B)
-val StatusSuspiciousContainerDark = Color(0xFF381A05)
-val StatusSuspiciousContainerLight = Color(0xFFFFFBEB)
+val StatusSuspicious = Color(0xFFF5B731)
+val StatusSuspiciousContainerDark = Color(0xFF38270B)
+val StatusSuspiciousContainerLight = Color(0xFFFFF8E6)
 
-val StatusDanger = Color(0xFFEF4444)
-val StatusDangerContainerDark = Color(0xFF3C0E14)
-val StatusDangerContainerLight = Color(0xFFFEF2F2)
+val StatusDanger = Color(0xFFF05252)
+val StatusDangerContainerDark = Color(0xFF3B131D)
+val StatusDangerContainerLight = Color(0xFFFEF0F0)
 
-// Power / Dev Mode Accent
-val DevModeAmber = Color(0xFFD97706)
-val DevModeCyan = Color(0xFF0284C7)
-val SamsungNowbarPurple = Color(0xFF7C3AED)
+// Power / Dev Mode / Gradient Accents
+val DevModeAmber = Color(0xFFF5B731)
+val DevModeCyan = CyberCyan
+val SamsungNowbarPurple = CyberPurple
 
 // Compatibility Tokens
-val MinimalDarkBg = DarkBg
-val MinimalSurface = DarkSurface
-val MinimalSurfaceElevated = DarkSurfaceElevated
-val MinimalBorder = DarkBorder
-val MinimalDivider = DarkDivider
-val TextPrimary = DarkTextPrimary
-val TextSecondary = DarkTextSecondary
-val TextMuted = DarkTextMuted
+val MinimalDarkBg = CyberBg
+val MinimalSurface = CyberSurface
+val MinimalSurfaceElevated = CyberCard
+val MinimalBorder = CyberBorder
+val MinimalDivider = CyberDivider
+val TextPrimary = CyberTextPrimary
+val TextSecondary = CyberTextSecondary
+val TextMuted = CyberTextMuted

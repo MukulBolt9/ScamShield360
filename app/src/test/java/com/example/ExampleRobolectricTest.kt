@@ -64,4 +64,43 @@ class ExampleRobolectricTest {
     assertTrue(extracted.any { it.contains("usps-parcel-fees.xyz") })
     assertTrue(extracted.any { it.contains("postal-help.site") })
   }
+
+  @Test
+  fun `viewModel persists onboarding completion and defaults to dark theme`() {
+    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    app.getSharedPreferences("scamshield_user_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+
+    val vm = com.example.ui.ScamShieldViewModel(app)
+    assertEquals(true, vm.isDarkTheme.value)
+    assertEquals(false, vm.hasCompletedOnboarding.value)
+
+    vm.completeOnboarding()
+    assertEquals(true, vm.hasCompletedOnboarding.value)
+
+    vm.toggleTheme()
+    assertEquals(false, vm.isDarkTheme.value)
+
+    val vm2 = com.example.ui.ScamShieldViewModel(app)
+    assertEquals(true, vm2.hasCompletedOnboarding.value)
+    assertEquals(false, vm2.isDarkTheme.value)
+  }
+
+  @Test
+  fun `viewModel navigates across 5 tabs and protection subtabs cleanly`() {
+    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    val vm = com.example.ui.ScamShieldViewModel(app)
+
+    assertEquals(0, vm.selectedTab.value)
+    vm.openProtectionVault()
+    assertEquals(3, vm.selectedTab.value)
+    assertEquals(1, vm.protectionSubTab.value)
+
+    vm.openProtectionAcademy()
+    assertEquals(3, vm.selectedTab.value)
+    assertEquals(2, vm.protectionSubTab.value)
+
+    vm.selectTab(2)
+    assertEquals(2, vm.selectedTab.value)
+    assertEquals(false, vm.isViewingScanResult.value)
+  }
 }

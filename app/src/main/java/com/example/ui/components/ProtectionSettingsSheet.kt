@@ -20,7 +20,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.foundation.rememberScrollState
@@ -230,7 +230,7 @@ fun ProtectionSettingsSheet(
               )
               Spacer(modifier = Modifier.width(4.dp))
               Icon(
-                imageVector = Icons.Default.OpenInNew,
+                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                 contentDescription = "Promotion Settings",
                 tint = AccentBlue,
                 modifier = Modifier.size(12.dp)
@@ -314,7 +314,7 @@ fun ProtectionSettingsSheet(
           }
 
           Icon(
-            imageVector = Icons.Default.OpenInNew,
+            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
             contentDescription = "Read Policy",
             tint = AccentBlue,
             modifier = Modifier.size(14.dp)
@@ -414,7 +414,7 @@ fun ProtectionSettingsSheet(
             Row(verticalAlignment = Alignment.CenterVertically) {
               Text("Open Web Policy", fontFamily = SpaceGrotesk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
               Spacer(modifier = Modifier.width(4.dp))
-              Icon(imageVector = Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(12.dp))
+              Icon(imageVector = Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(12.dp))
             }
           }
         },

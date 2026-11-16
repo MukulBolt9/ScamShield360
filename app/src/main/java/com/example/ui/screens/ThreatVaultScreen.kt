@@ -87,66 +87,36 @@ fun ThreatVaultScreen(
       .padding(horizontal = 16.dp),
     verticalArrangement = Arrangement.spacedBy(16.dp)
   ) {
-    // Header
+    // Vault Summary Row & Clear Button
     item {
-      Spacer(modifier = Modifier.height(4.dp))
-      Column(
-        modifier = Modifier
-          .fillMaxWidth()
-          .clip(RoundedCornerShape(20.dp))
-          .background(colors.surface)
-          .border(1.dp, colors.outline, RoundedCornerShape(20.dp))
-          .padding(18.dp)
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
       ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+          text = "Encrypted Local Audits (${reports.size})",
+          fontFamily = SpaceGrotesk,
+          fontWeight = FontWeight.Bold,
+          fontSize = 14.sp,
+          color = colors.onSurfaceVariant
+        )
+        if (reports.isNotEmpty()) {
+          IconButton(
+            onClick = onClearAll,
+            modifier = Modifier.size(44.dp)
+          ) {
             Icon(
-              imageVector = Icons.Default.FolderOpen,
-              contentDescription = null,
-              tint = AccentBlue,
+              imageVector = Icons.Default.DeleteSweep,
+              contentDescription = "Clear all vault records",
+              tint = StatusDanger,
               modifier = Modifier.size(20.dp)
             )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-              text = "Threat Vault",
-              fontFamily = SpaceGrotesk,
-              fontWeight = FontWeight.Bold,
-              fontSize = 18.sp,
-              color = colors.onSurface
-            )
-          }
-
-          if (reports.isNotEmpty()) {
-            IconButton(
-              onClick = onClearAll,
-              modifier = Modifier.size(48.dp)
-            ) {
-              Icon(
-                imageVector = Icons.Default.DeleteSweep,
-                contentDescription = "Clear all vault records",
-                tint = StatusDanger,
-                modifier = Modifier.size(20.dp)
-              )
-            }
           }
         }
-
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-          text = "Encrypted local vault storing threat intelligence reports and security audits.",
-          fontFamily = SpaceGrotesk,
-          fontSize = 12.sp,
-          color = colors.onSurfaceVariant,
-          lineHeight = 16.sp
-        )
       }
     }
 
-    // Filter Chips
     // Filter Chips in smooth horizontal LazyRow
     item {
       LazyRow(
@@ -167,7 +137,7 @@ fun ThreatVaultScreen(
             label = { Text("All (${reports.size})", fontFamily = SpaceGrotesk, fontSize = 11.sp) },
             colors = FilterChipDefaults.filterChipColors(
               selectedContainerColor = AccentBlue,
-              selectedLabelColor = colors.surface,
+              selectedLabelColor = androidx.compose.ui.graphics.Color.White,
               containerColor = colors.surface,
               labelColor = colors.onSurfaceVariant
             )
@@ -304,7 +274,7 @@ fun ThreatVaultScreen(
     }
 
     item {
-      Spacer(modifier = Modifier.height(24.dp))
+      Spacer(modifier = Modifier.height(92.dp))
     }
   }
 }

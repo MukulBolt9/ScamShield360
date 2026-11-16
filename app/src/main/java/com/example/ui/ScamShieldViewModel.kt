@@ -3,8 +3,6 @@ package com.example.ui
 import android.app.Application
 import android.content.Context
 import android.content.Intent
-import android.os.Build
-import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.AssistantOverlayActivity
@@ -13,6 +11,7 @@ import com.example.data.analyzer.TyposquattingDetector
 import com.example.data.local.AppDatabase
 import com.example.data.model.ScamPreset
 import com.example.data.model.ThreatAnalysisResult
+import com.example.data.model.ThreatLevel
 import com.example.data.repository.RadarTrend
 import com.example.data.repository.ScamPresetRepository
 import com.example.data.repository.ScamShieldRepository
@@ -24,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -32,6 +32,16 @@ data class QuizQuestion(
   val options: List<String>,
   val correctIndex: Int,
   val explanation: String
+)
+
+data class DashboardSecurityMetrics(
+  val postureScore: Int,
+  val statusLabel: String,
+  val activeGuardsCount: Int,
+  val totalGuardsCount: Int,
+  val threatsBlockedCount: Int,
+  val safeChecksCount: Int,
+  val totalScansCount: Int
 )
 
 class ScamShieldViewModel(application: Application) : AndroidViewModel(application) {
@@ -61,14 +71,29 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
   private val _currentResult = MutableStateFlow<ThreatAnalysisResult?>(null)
   val currentResult: StateFlow<ThreatAnalysisResult?> = _currentResult.asStateFlow()
 
+  // Scan Result Screen visibility
+  private val _isViewingScanResult = MutableStateFlow(false)
+  val isViewingScanResult: StateFlow<Boolean> = _isViewingScanResult.asStateFlow()
+
+  // Bottom Navigation 5 tabs: 0=Home, 1=Analytics, 2=Scanner, 3=Protection, 4=Settings
   private val _selectedTab = MutableStateFlow(0)
   val selectedTab: StateFlow<Int> = _selectedTab.asStateFlow()
 
+  // Protection Hub sub-tab: 0=Shields, 1=Threat Vault, 2=Scam Academy
+  private val _protectionSubTab = MutableStateFlow(0)
+  val protectionSubTab: StateFlow<Int> = _protectionSubTab.asStateFlow()
+
   private val prefs = application.getSharedPreferences("scamshield_user_prefs", Context.MODE_PRIVATE)
 
-  // Theme Mode: null = follow system, true = Dark, false = Light (persisted in SharedPreferences)
+  // Onboarding state (persisted)
+  private val _hasCompletedOnboarding = MutableStateFlow(
+    prefs.getBoolean("has_completed_onboarding", false)
+  )
+  val hasCompletedOnboarding: StateFlow<Boolean> = _hasCompletedOnboarding.asStateFlow()
+
+  // Theme Mode: Default true = Dark Cyber Experience, persisted in SharedPreferences
   private val _isDarkTheme = MutableStateFlow<Boolean?>(
-    if (prefs.contains("is_dark_theme")) prefs.getBoolean("is_dark_theme", true) else null
+    if (prefs.contains("is_dark_theme")) prefs.getBoolean("is_dark_theme", true) else true
   )
   val isDarkTheme: StateFlow<Boolean?> = _isDarkTheme.asStateFlow()
 
@@ -89,13 +114,20 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
   // Android 16 Live Update Status Chip active indicator
   val isLiveChipActive: StateFlow<Boolean> = _isBackgroundGuardian.asStateFlow()
 
-  // Samsung One UI 7 NowBar mode for Android 16-lower devices
+  // Samsung One UI Now Bar toggle
   private val _isSamsungNowbarEnabled = MutableStateFlow(true)
   val isSamsungNowbarEnabled: StateFlow<Boolean> = _isSamsungNowbarEnabled.asStateFlow()
 
   // Privacy Mode: Auto-redacts personal tokens and private query params
   private val _isPrivacyMode = MutableStateFlow(true)
   val isPrivacyMode: StateFlow<Boolean> = _isPrivacyMode.asStateFlow()
+
+  // Banking & UPI Privacy Shield
+  val isAutomationMode: StateFlow<Boolean> = ScreenLinkAccessibilityService.isAutomationModeEnabled
+  val isBankingPrivacyShieldEnabled: StateFlow<Boolean> = ScreenLinkAccessibilityService.isBankingPrivacyShieldEnabled
+  val isBankingPrivacyActive: StateFlow<Boolean> = ScreenLinkAccessibilityService.isBankingPrivacyActive
+  val detectedBankingAppName: StateFlow<String?> = ScreenLinkAccessibilityService.detectedBankingAppName
+  val latestAutoScanResult: StateFlow<ThreatAnalysisResult?> = ScreenLinkAccessibilityService.latestAutoScanResult
 
   // Screen Link Accessibility Service status
   private val _isAccessibilityEnabled = MutableStateFlow(false)
@@ -123,6 +155,62 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
   // Academy Quiz State
   private val _userQuizAnswers = MutableStateFlow<Map<Int, Int>>(emptyMap())
   val userQuizAnswers: StateFlow<Map<Int, Int>> = _userQuizAnswers.asStateFlow()
+
+  // Real Security Posture Score & Dashboard Statistics computed strictly from real protection states & DB reports
+  val dashboardMetrics: StateFlow<DashboardSecurityMetrics> = combine(
+    savedReports,
+    _isBackgroundGuardian,
+    _isPrivacyMode,
+    _isAccessibilityEnabled,
+    isAutomationMode
+  ) { reports, bgGuardian, privacyMode, a11yEnabled, autoMode ->
+    val threatsBlocked = reports.count { it.threatLevel == ThreatLevel.DANGER || it.threatLevel == ThreatLevel.SUSPICIOUS }
+    val safeChecks = reports.count { it.threatLevel == ThreatLevel.SAFE }
+    val totalScans = reports.size
+
+    var guardsActive = 0
+    if (bgGuardian) guardsActive++
+    if (privacyMode) guardsActive++
+    if (a11yEnabled && autoMode) guardsActive++
+    if (ScreenLinkAccessibilityService.isBankingPrivacyShieldEnabled.value) guardsActive++
+
+    // Honest protection posture score based on enabled shields (0..100)
+    var score = 20 // baseline isolated sandbox analyzer always ready
+    if (bgGuardian) score += 25
+    if (privacyMode) score += 20
+    if (ScreenLinkAccessibilityService.isBankingPrivacyShieldEnabled.value) score += 15
+    if (a11yEnabled && autoMode) score += 20
+    val clampedScore = score.coerceIn(0, 100)
+
+    val statusLabel = when {
+      clampedScore >= 85 -> "Excellent"
+      clampedScore >= 65 -> "Strong"
+      clampedScore >= 45 -> "Moderate"
+      else -> "Needs Attention"
+    }
+
+    DashboardSecurityMetrics(
+      postureScore = clampedScore,
+      statusLabel = statusLabel,
+      activeGuardsCount = guardsActive,
+      totalGuardsCount = 4,
+      threatsBlockedCount = threatsBlocked,
+      safeChecksCount = safeChecks,
+      totalScansCount = totalScans
+    )
+  }.stateIn(
+    viewModelScope,
+    SharingStarted.WhileSubscribed(5000),
+    DashboardSecurityMetrics(
+      postureScore = 55,
+      statusLabel = "Moderate",
+      activeGuardsCount = 2,
+      totalGuardsCount = 4,
+      threatsBlockedCount = 0,
+      safeChecksCount = 0,
+      totalScansCount = 0
+    )
+  )
 
   val academyQuiz = listOf(
     QuizQuestion(
@@ -160,8 +248,17 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
       val firstPreset = ScamPresetRepository.PRESETS.first()
       _inputText.value = firstPreset.message
       _inputUrl.value = firstPreset.url
-      analyzeCurrentPayload(showDelay = false)
+      analyzeCurrentPayload(showDelay = false, openResultScreen = false)
     }
+  }
+
+  fun completeOnboarding() {
+    _hasCompletedOnboarding.value = true
+    prefs.edit().putBoolean("has_completed_onboarding", true).apply()
+  }
+
+  fun replayOnboarding() {
+    _hasCompletedOnboarding.value = false
   }
 
   fun refreshPermissions(context: Context) {
@@ -169,11 +266,7 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
   }
 
   fun toggleTheme() {
-    val newTheme = when (_isDarkTheme.value) {
-      null -> true
-      true -> false
-      false -> true
-    }
+    val newTheme = !(_isDarkTheme.value ?: true)
     _isDarkTheme.value = newTheme
     prefs.edit().putBoolean("is_dark_theme", newTheme).apply()
   }
@@ -186,13 +279,14 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
     _isPrivacyMode.value = !_isPrivacyMode.value
   }
 
-  val isAutomationMode: StateFlow<Boolean> = ScreenLinkAccessibilityService.isAutomationModeEnabled
-  val isBankingPrivacyActive: StateFlow<Boolean> = ScreenLinkAccessibilityService.isBankingPrivacyActive
-  val latestAutoScanResult: StateFlow<ThreatAnalysisResult?> = ScreenLinkAccessibilityService.latestAutoScanResult
-
   fun toggleAutomationMode() {
     val current = ScreenLinkAccessibilityService.isAutomationModeEnabled.value
     ScreenLinkAccessibilityService.setAutomationMode(!current)
+  }
+
+  fun toggleBankingPrivacyShield() {
+    val current = ScreenLinkAccessibilityService.isBankingPrivacyShieldEnabled.value
+    ScreenLinkAccessibilityService.setBankingPrivacyShield(!current)
   }
 
   fun onNotificationPermissionResult(granted: Boolean, context: Context) {
@@ -252,15 +346,47 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
 
   fun selectTab(tab: Int) {
     _selectedTab.value = tab
+    _isViewingScanResult.value = false
+  }
+
+  fun selectProtectionSubTab(subTab: Int) {
+    _protectionSubTab.value = subTab
+  }
+
+  fun openProtectionVault() {
+    _selectedTab.value = 3
+    _protectionSubTab.value = 1
+    _isViewingScanResult.value = false
+  }
+
+  fun openProtectionAcademy() {
+    _selectedTab.value = 3
+    _protectionSubTab.value = 2
+    _isViewingScanResult.value = false
+  }
+
+  fun openCurrentScanResult() {
+    if (_currentResult.value != null) {
+      _isViewingScanResult.value = true
+    } else {
+      _selectedTab.value = 2
+    }
+  }
+
+  fun closeScanResult() {
+    _isViewingScanResult.value = false
   }
 
   fun loadPreset(preset: ScamPreset) {
     _inputText.value = preset.message
     _inputUrl.value = preset.url
-    analyzeCurrentPayload(showDelay = true)
+    analyzeCurrentPayload(showDelay = true, openResultScreen = true)
   }
 
-  fun analyzeCurrentPayload(showDelay: Boolean = true) {
+  fun analyzeCurrentPayload(
+    showDelay: Boolean = true,
+    openResultScreen: Boolean = true
+  ) {
     val msg = _inputText.value
     val url = _inputUrl.value
     if (msg.isBlank() && url.isBlank()) return
@@ -269,11 +395,11 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
       _isAnalyzing.value = true
       if (showDelay) {
         _analysisProgress.value = "Consulting PhishTank & multi-vendor threat intelligence..."
-        delay(300)
+        delay(280)
         _analysisProgress.value = "Inspecting redirect destinations & page forms..."
-        delay(350)
+        delay(320)
         _analysisProgress.value = "Synthesizing evidence & identity consistency..."
-        delay(300)
+        delay(280)
       }
 
       val result = repository.analyze(msg, url, _isPrivacyMode.value)
@@ -283,6 +409,10 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
 
       val isThreat = result.overallScore >= 35
       LinkGuardianService.updateTelemetry(getApplication(), result.overallScore, isThreat)
+
+      if (openResultScreen) {
+        _isViewingScanResult.value = true
+      }
     }
   }
 
@@ -290,7 +420,7 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
     _currentResult.value = result
     _inputText.value = result.inputMessage
     _inputUrl.value = result.inputUrl
-    _selectedTab.value = 0
+    _isViewingScanResult.value = true
   }
 
   fun deleteReport(id: String) {
@@ -298,6 +428,7 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
       repository.deleteReport(id)
       if (_currentResult.value?.id == id) {
         _currentResult.value = null
+        _isViewingScanResult.value = false
       }
     }
   }
@@ -306,6 +437,7 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
     viewModelScope.launch {
       repository.clearAllReports()
       _currentResult.value = null
+      _isViewingScanResult.value = false
     }
   }
 

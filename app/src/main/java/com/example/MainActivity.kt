@@ -32,8 +32,7 @@ class MainActivity : ComponentActivity() {
 
     setContent {
       val isDarkThemePreference by viewModel.isDarkTheme.collectAsStateWithLifecycle()
-      val systemDark = isSystemInDarkTheme()
-      val isDark = isDarkThemePreference ?: systemDark
+      val isDark = isDarkThemePreference ?: true
 
       // Runtime Notification Permission Request on Open (Android 13+)
       val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -74,9 +73,10 @@ class MainActivity : ComponentActivity() {
   private fun handleIntent(intent: Intent) {
     val autoUrl = intent.getStringExtra("extra_auto_analyze_url")
     if (!autoUrl.isNullOrBlank()) {
+      viewModel.completeOnboarding()
+      viewModel.selectTab(2)
       viewModel.onInputUrlChanged(autoUrl)
-      viewModel.analyzeCurrentPayload(showDelay = true)
-      viewModel.selectTab(0)
+      viewModel.analyzeCurrentPayload(showDelay = true, openResultScreen = true)
     }
   }
 }
