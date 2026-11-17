@@ -27,9 +27,9 @@ object VirusTotalThreatProvider {
   private const val BASE_URL = "https://www.virustotal.com/api/v3"
 
   private val httpClient = OkHttpClient.Builder()
-    .connectTimeout(4, TimeUnit.SECONDS)
-    .readTimeout(4, TimeUnit.SECONDS)
-    .callTimeout(5, TimeUnit.SECONDS)
+    .connectTimeout(10, TimeUnit.SECONDS)
+    .readTimeout(20, TimeUnit.SECONDS)
+    .callTimeout(25, TimeUnit.SECONDS)
     .build()
 
   suspend fun fetchThreatReport(url: String, host: String): VirusTotalReport = withContext(Dispatchers.IO) {

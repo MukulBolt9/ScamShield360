@@ -1,4 +1,9 @@
 <resources>
     <string name="app_name">ScamShield 360</string>
     <string name="accessibility_service_description">ScamShield reads text on screen to automatically extract and analyze suspicious links in WhatsApp, SMS, and Chrome.</string>
+    <string name="biometric_prompt_title">Unlock ScamShield 360</string>
+    <string name="biometric_prompt_subtitle">Verify with fingerprint, face, or device screen lock</string>
+    <string name="biometric_lock_gate_title">ScamShield 360 Locked</string>
+    <string name="biometric_lock_gate_subtitle">Authenticate with your fingerprint, face, or device PIN to access threat scans and protection shields.</string>
+    <string name="biometric_unlock_button">Unlock with Biometrics</string>
 </resources>

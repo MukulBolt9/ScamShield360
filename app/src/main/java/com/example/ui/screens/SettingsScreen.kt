@@ -1,8 +1,11 @@
 package com.example.ui.screens
 
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,6 +34,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
@@ -43,8 +47,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,9 +64,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.fragment.app.FragmentActivity
 import com.example.R
+import com.example.security.BiometricAuthHelper
+import com.example.security.BiometricAvailability
 import com.example.ui.components.CyberBrandGradient
 import com.example.ui.components.CyberGlassCard
+import com.example.ui.components.LiquidGlassSwitch
 import com.example.ui.theme.CyberBlue
 import com.example.ui.theme.CyberBorder
 import com.example.ui.theme.CyberCyan
@@ -81,10 +87,13 @@ private const val CONTACT_EMAIL = "mukulbolt9@gmail.com"
 fun SettingsScreen(
   isDarkTheme: Boolean,
   isDevMode: Boolean,
+  isBiometricLockEnabled: Boolean,
   hasNotificationPermission: Boolean,
   isAccessibilityEnabled: Boolean,
   onToggleTheme: () -> Unit,
   onToggleDevMode: () -> Unit,
+  onSetBiometricLockEnabled: (Boolean) -> Unit,
+  onSetBiometricPromptInProgress: (Boolean) -> Unit,
   onRequestNotificationPermission: () -> Unit,
   onOpenPromotionSettings: () -> Unit,
   onLaunchOverlay: () -> Unit,
@@ -95,6 +104,7 @@ fun SettingsScreen(
   val context = LocalContext.current
   val colors = MaterialTheme.colorScheme
   val isDark = colors.background.red < 0.5f
+  val activity = remember(context) { context.findFragmentActivity() }
 
   var showPrivacyPolicyDialog by remember { mutableStateOf(false) }
 
@@ -256,14 +266,120 @@ fun SettingsScreen(
               )
             }
           }
-          Switch(
+          LiquidGlassSwitch(
             checked = isDarkTheme,
             onCheckedChange = { onToggleTheme() },
             modifier = Modifier.testTag("theme_toggle_button"),
-            colors = SwitchDefaults.colors(
-              checkedThumbColor = Color.White,
-              checkedTrackColor = CyberCyan
+            checkedTrackColor = CyberCyan
+          )
+        }
+
+        SettingsDivider()
+
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+            Icon(
+              imageVector = Icons.Default.Fingerprint,
+              contentDescription = null,
+              tint = if (isBiometricLockEnabled) StatusSafe else CyberCyan,
+              modifier = Modifier.size(20.dp)
             )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+              Text(
+                text = "Biometric App Lock",
+                fontFamily = SpaceGrotesk,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                color = colors.onSurface
+              )
+              Text(
+                text = if (isBiometricLockEnabled) {
+                  "Protected by fingerprint, face, or screen lock"
+                } else {
+                  "Require fingerprint or face recognition on open"
+                },
+                fontFamily = SpaceGrotesk,
+                fontSize = 11.sp,
+                color = colors.onSurfaceVariant
+              )
+            }
+          }
+          LiquidGlassSwitch(
+            checked = isBiometricLockEnabled,
+            onCheckedChange = { targetEnabled ->
+              val hostActivity = activity
+              if (hostActivity == null) {
+                Toast.makeText(
+                  context,
+                  "Unable to launch biometric prompt from this context.",
+                  Toast.LENGTH_SHORT
+                ).show()
+                return@LiquidGlassSwitch
+              }
+              if (targetEnabled) {
+                when (BiometricAuthHelper.checkAvailability(context)) {
+                  BiometricAvailability.AVAILABLE -> {
+                    onSetBiometricPromptInProgress(true)
+                    BiometricAuthHelper.authenticate(
+                      activity = hostActivity,
+                      title = "Enable Biometric App Lock",
+                      subtitle = "Confirm fingerprint, face, or device PIN to lock ScamShield 360",
+                      onSuccess = {
+                        onSetBiometricPromptInProgress(false)
+                        onSetBiometricLockEnabled(true)
+                      },
+                      onError = { message ->
+                        onSetBiometricPromptInProgress(false)
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                      }
+                    )
+                  }
+                  BiometricAvailability.NONE_ENROLLED -> {
+                    Toast.makeText(
+                      context,
+                      "Set up a fingerprint, face unlock, or screen lock in Android Settings first.",
+                      Toast.LENGTH_LONG
+                    ).show()
+                  }
+                  BiometricAvailability.NO_HARDWARE,
+                  BiometricAvailability.UNAVAILABLE -> {
+                    Toast.makeText(
+                      context,
+                      "Biometric authentication hardware is unavailable on this device.",
+                      Toast.LENGTH_LONG
+                    ).show()
+                  }
+                }
+              } else {
+                if (BiometricAuthHelper.checkAvailability(context) == BiometricAvailability.AVAILABLE) {
+                  onSetBiometricPromptInProgress(true)
+                  BiometricAuthHelper.authenticate(
+                    activity = hostActivity,
+                    title = "Disable Biometric App Lock",
+                    subtitle = "Verify your identity to turn off app lock",
+                    onSuccess = {
+                      onSetBiometricPromptInProgress(false)
+                      onSetBiometricLockEnabled(false)
+                    },
+                    onError = { message ->
+                      onSetBiometricPromptInProgress(false)
+                      Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    }
+                  )
+                } else {
+                  onSetBiometricLockEnabled(false)
+                }
+              }
+            },
+            modifier = Modifier.testTag("settings_biometric_lock_switch"),
+            checkedTrackColor = StatusSafe
           )
         }
 
@@ -300,14 +416,11 @@ fun SettingsScreen(
               )
             }
           }
-          Switch(
+          LiquidGlassSwitch(
             checked = isDevMode,
             onCheckedChange = { onToggleDevMode() },
             modifier = Modifier.testTag("settings_dev_mode_switch"),
-            colors = SwitchDefaults.colors(
-              checkedThumbColor = Color.White,
-              checkedTrackColor = DevModeAmber
-            )
+            checkedTrackColor = DevModeAmber
           )
         }
       }
@@ -532,4 +645,10 @@ private fun SettingsDivider() {
     thickness = 1.dp,
     color = if (isDark) CyberBorder.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
   )
+}
+
+private tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {
+  is FragmentActivity -> this
+  is ContextWrapper -> baseContext.findFragmentActivity()
+  else -> null
 }

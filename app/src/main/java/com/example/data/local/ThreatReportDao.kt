@@ -16,6 +16,9 @@ interface ThreatReportDao {
   @Query("SELECT * FROM threat_reports WHERE id = :id LIMIT 1")
   suspend fun getReportById(id: String): ThreatReportEntity?
 
+  @Query("SELECT * FROM threat_reports WHERE inputUrl = :url AND inputMessage = :message AND timestamp >= :cutoffMs ORDER BY timestamp DESC LIMIT 1")
+  suspend fun findRecentMatchingScan(url: String, message: String, cutoffMs: Long): ThreatReportEntity?
+
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun insertReport(report: ThreatReportEntity)
 

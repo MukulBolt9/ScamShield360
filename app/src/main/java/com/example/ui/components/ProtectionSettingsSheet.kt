@@ -37,8 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetState
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -520,15 +518,10 @@ private fun SettingToggleRow(
 
       Spacer(modifier = Modifier.width(8.dp))
 
-      Switch(
+      LiquidGlassSwitch(
         checked = checked,
         onCheckedChange = onCheckedChange,
-        colors = SwitchDefaults.colors(
-          checkedThumbColor = colors.surface,
-          checkedTrackColor = iconTint,
-          uncheckedThumbColor = colors.onSurfaceVariant,
-          uncheckedTrackColor = colors.outline
-        )
+        checkedTrackColor = iconTint
       )
     }
   }

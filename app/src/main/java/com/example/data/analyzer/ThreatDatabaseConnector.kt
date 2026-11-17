@@ -37,9 +37,9 @@ object ThreatDatabaseConnector {
   private const val TAG = "ThreatDbConnector"
 
   private val httpClient = OkHttpClient.Builder()
-    .connectTimeout(3, TimeUnit.SECONDS)
-    .readTimeout(3, TimeUnit.SECONDS)
-    .callTimeout(4, TimeUnit.SECONDS)
+    .connectTimeout(10, TimeUnit.SECONDS)
+    .readTimeout(20, TimeUnit.SECONDS)
+    .callTimeout(25, TimeUnit.SECONDS)
     .build()
 
   suspend fun checkUrl(url: String, host: String): ThreatCheckResult = withContext(Dispatchers.IO) {

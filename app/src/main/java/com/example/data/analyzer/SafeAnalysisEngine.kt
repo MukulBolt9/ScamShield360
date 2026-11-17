@@ -32,9 +32,9 @@ object SafeAnalysisEngine {
   private val okHttpClient = OkHttpClient.Builder()
     .followRedirects(false)
     .followSslRedirects(false)
-    .connectTimeout(4, TimeUnit.SECONDS)
-    .readTimeout(4, TimeUnit.SECONDS)
-    .callTimeout(6, TimeUnit.SECONDS)
+    .connectTimeout(10, TimeUnit.SECONDS)
+    .readTimeout(20, TimeUnit.SECONDS)
+    .callTimeout(25, TimeUnit.SECONDS)
     .build()
 
   private val URL_REGEX = Pattern.compile(
@@ -55,8 +55,10 @@ object SafeAnalysisEngine {
   suspend fun analyze(
     inputMessage: String,
     inputUrl: String,
-    isPrivacyMode: Boolean = true
+    isPrivacyMode: Boolean = true,
+    onStageProgress: ((String) -> Unit)? = null
   ): ThreatAnalysisResult = withContext(Dispatchers.IO) {
+    onStageProgress?.invoke("Checking threat feeds & domain integrity...")
     val detectedUrl = extractUrl(inputMessage, inputUrl)
     val rawCleanUrl = if (detectedUrl.isNotBlank()) TyposquattingDetector.refangUrl(detectedUrl) else ""
     val cleanUrl = if (isPrivacyMode && rawCleanUrl.isNotBlank()) sanitizeUrlForPrivacy(rawCleanUrl) else rawCleanUrl
@@ -66,10 +68,11 @@ object SafeAnalysisEngine {
       TyposquattingDetector.analyzeDomain(cleanUrl)
     } else null
 
-    // 2. Safe Isolated Network Probe & PhishTank / URLhaus Threat API Check
+    // 2. Safe Isolated Network Probe & PhishTank / URLhaus / VirusTotal Threat API Check
     val host = domainAnalysis?.domain ?: ""
     val (probeResult, threatDbResult) = if (cleanUrl.isNotBlank()) {
       coroutineScope {
+        onStageProgress?.invoke("Querying VirusTotal & inspecting live page...")
         val probeDef = async { safeNetworkProbe(cleanUrl) }
         val threatDbDef = async { ThreatDatabaseConnector.checkUrl(cleanUrl, host) }
         Pair(probeDef.await(), threatDbDef.await())
@@ -104,9 +107,70 @@ object SafeAnalysisEngine {
       threatDb = threatDbResult
     )
 
-    // Calculate Overall Score from multi-source evidence
-    val overallScore = calculateOverallScore(synthesis.scores, synthesis.findings, synthesis.evidenceMatrix)
-    val threatLevel = ThreatLevel.fromScore(overallScore)
+    // Calculate Heuristic Score from multi-source evidence
+    var overallScore = calculateOverallScore(synthesis.scores, synthesis.findings, synthesis.evidenceMatrix)
+    var threatLevel = ThreatLevel.fromScore(overallScore)
+    var attackVector = synthesis.attackVector
+    val combinedFindings = synthesis.findings.toMutableList()
+    var geminiHeadline: String? = null
+
+    // 4. Gemini AI Scam-Detection Agent (Firebase AI Logic with <untrusted_page_content> guardrail)
+    if (cleanUrl.isNotBlank() || inputMessage.isNotBlank()) {
+      onStageProgress?.invoke("Evaluating Gemini AI security verdict...")
+      val redirectSummary = if (probeResult.redirectHops.isEmpty()) {
+        "Direct (0 hops)"
+      } else {
+        probeResult.redirectHops.joinToString(" -> ") { "${it.statusCode} ${it.toUrl}" }
+      }
+      val feedSummary = "PhishTank=${threatDbResult.phishTank.summaryText}; URLhaus=${threatDbResult.urlhaus.summaryText}"
+
+      val aiResult = GeminiScamAgent.evaluateUrlWithAgent(
+        userMessage = inputMessage,
+        targetUrl = cleanUrl,
+        host = host,
+        feedSummary = feedSummary,
+        virusTotalSummary = threatDbResult.virusTotal.summaryText,
+        virusTotalMaliciousCount = threatDbResult.virusTotal.maliciousCount,
+        redirectHopsSummary = redirectSummary,
+        pageTitle = probeResult.pageTitle,
+        domTextSnippet = probeResult.domSnippet,
+        detectedForms = probeResult.detectedForms,
+        dnsResolved = probeResult.dnsResolved
+      )
+
+      if (aiResult is GeminiAgentResult.Success) {
+        val aiVerdict = aiResult.verdict
+        geminiHeadline = aiVerdict.headline
+        if (aiVerdict.threatCategory != "None" && aiVerdict.threatCategory.isNotBlank() && attackVector == "Unclassified Communication") {
+          attackVector = aiVerdict.threatCategory
+        }
+        val aiLevel = aiVerdict.toThreatLevel()
+        // Never downgrade confirmed DANGER feeds/brand spoofs; escalate cleanly if AI detected new fraud/injection
+        if (aiLevel == ThreatLevel.DANGER && threatLevel != ThreatLevel.DANGER) {
+          threatLevel = ThreatLevel.DANGER
+          overallScore = maxOf(overallScore, aiVerdict.confidenceScore.coerceAtLeast(75))
+        } else if (aiLevel == ThreatLevel.SUSPICIOUS && threatLevel == ThreatLevel.SAFE) {
+          threatLevel = ThreatLevel.SUSPICIOUS
+          overallScore = maxOf(overallScore, aiVerdict.confidenceScore.coerceIn(40, 69))
+        }
+
+        aiVerdict.evidence.forEachIndexed { idx, reason ->
+          combinedFindings.add(
+            idx.coerceAtMost(combinedFindings.size),
+            AiFinding(
+              title = "AI Agent Evidence #${idx + 1}",
+              description = reason,
+              severity = when (aiLevel) {
+                ThreatLevel.DANGER -> FindingSeverity.CRITICAL
+                ThreatLevel.SUSPICIOUS -> FindingSeverity.HIGH
+                ThreatLevel.SAFE -> FindingSeverity.INFO
+              },
+              category = "Gemini AI"
+            )
+          )
+        }
+      }
+    }
 
     // Build Infrastructure Graph Nodes
     val infraPath = buildInfrastructureGraph(
@@ -118,15 +182,21 @@ object SafeAnalysisEngine {
     )
 
     val verdictTitle = when (threatLevel) {
-      ThreatLevel.DANGER -> "CRITICAL THREAT: ${synthesis.attackVector.uppercase()}"
-      ThreatLevel.SUSPICIOUS -> "ELEVATED RISK: SUSPICIOUS ACTIVITY DETECTED"
-      ThreatLevel.SAFE -> "LOW RISK: NO MALICIOUS SIGNALS OBSERVED"
+      ThreatLevel.DANGER -> geminiHeadline ?: "CRITICAL THREAT: ${attackVector.uppercase()}"
+      ThreatLevel.SUSPICIOUS -> geminiHeadline ?: "ELEVATED RISK: SUSPICIOUS ACTIVITY DETECTED"
+      ThreatLevel.SAFE -> geminiHeadline ?: "LOW RISK: NO MALICIOUS SIGNALS OBSERVED"
     }
 
     val verdictSummary = when (threatLevel) {
-      ThreatLevel.DANGER -> "ScamShield multi-source evidence identified critical deception: identity mismatch, unverified infrastructure, and potential credential or financial theft. Do not interact."
-      ThreatLevel.SUSPICIOUS -> "Multiple independent anomaly signals observed. Note that 'unlisted' in databases does NOT imply safe. Exercise heightened caution."
-      ThreatLevel.SAFE -> "Domain and communication match standard legitimate patterns across security intelligence sources. Always verify authentic credentials."
+      ThreatLevel.DANGER -> geminiHeadline?.let {
+        "$it. Multi-source intelligence identified high-risk phishing or fraud indicators. Browser opening is blocked."
+      } ?: "ScamShield multi-source evidence identified critical deception: identity mismatch, unverified infrastructure, and potential credential or financial theft. Do not interact."
+      ThreatLevel.SUSPICIOUS -> geminiHeadline?.let {
+        "$it. Exercise heightened caution—confirm explicitly before opening this link."
+      } ?: "Multiple independent anomaly signals observed. Note that 'unlisted' in databases does NOT imply safe. Exercise heightened caution."
+      ThreatLevel.SAFE -> geminiHeadline?.let {
+        "$it. Verified across threat feeds and domain checks."
+      } ?: "Domain and communication match standard legitimate patterns across security intelligence sources. Always verify authentic credentials."
     }
 
     ThreatAnalysisResult(
@@ -138,11 +208,11 @@ object SafeAnalysisEngine {
       threatLevel = threatLevel,
       verdictTitle = verdictTitle,
       verdictSummary = verdictSummary,
-      attackVector = synthesis.attackVector,
+      attackVector = attackVector,
       layerScores = synthesis.scores,
       infrastructurePath = infraPath,
       redirectChain = probeResult.redirectHops,
-      aiFindings = synthesis.findings,
+      aiFindings = combinedFindings,
       predictedAttackPath = synthesis.simulationSteps,
       scamLessons = synthesis.lessons,
       recommendedActions = synthesis.recommendedActions,
@@ -185,7 +255,9 @@ object SafeAnalysisEngine {
     val resolvedIp: String?,
     val dnsResolved: Boolean,
     val reachable: Boolean,
-    val notes: String
+    val notes: String,
+    val pageTitle: String = "",
+    val domSnippet: String = ""
   )
 
   private fun safeNetworkProbe(startUrl: String): ProbeResult {
@@ -203,6 +275,8 @@ object SafeAnalysisEngine {
     var reachable = false
     var dnsResolved = false
     var notes = ""
+    var extractedTitle = ""
+    var extractedDomSnippet = ""
 
     try {
       val uri = URI(currentUrl)
@@ -263,6 +337,17 @@ object SafeAnalysisEngine {
               bodySnippet.contains("type='password'", ignoreCase = true) ||
               bodySnippet.contains("login", ignoreCase = true)
 
+          val titleMatch = Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+            .find(bodySnippet)
+          extractedTitle = titleMatch?.groupValues?.getOrNull(1)?.replace(Regex("\\s+"), " ")?.trim()?.take(200) ?: ""
+          extractedDomSnippet = bodySnippet
+            .replace(Regex("<script[^>]*>.*?</script>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), " ")
+            .replace(Regex("<style[^>]*>.*?</style>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), " ")
+            .replace(Regex("<[^>]+>"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(1500)
+
           notes = "Probe concluded at HTTP $code. Server: ${serverHeader ?: "Hidden/Cloudflare"}. Form detection: $detectedForms"
           break
         }
@@ -285,7 +370,9 @@ object SafeAnalysisEngine {
       resolvedIp = resolvedIp,
       dnsResolved = dnsResolved,
       reachable = reachable,
-      notes = notes
+      notes = notes,
+      pageTitle = extractedTitle,
+      domSnippet = extractedDomSnippet
     )
   }
 

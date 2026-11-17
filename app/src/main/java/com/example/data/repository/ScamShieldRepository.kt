@@ -15,8 +15,23 @@ class ScamShieldRepository(private val dao: ThreatReportDao) {
     entities.map { entityToResult(it) }
   }
 
-  suspend fun analyze(message: String, url: String, isPrivacyMode: Boolean = true): ThreatAnalysisResult {
-    val result = SafeAnalysisEngine.analyze(message, url, isPrivacyMode)
+  suspend fun analyze(
+    message: String,
+    url: String,
+    isPrivacyMode: Boolean = true,
+    onStageProgress: ((String) -> Unit)? = null
+  ): ThreatAnalysisResult {
+    onStageProgress?.invoke("Checking local cache & threat feeds...")
+    val normalizedUrl = url.trim()
+    if (normalizedUrl.isNotBlank()) {
+      val cutoffMs = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+      val cached = dao.findRecentMatchingScan(normalizedUrl, message, cutoffMs)
+      if (cached != null) {
+        return entityToResult(cached)
+      }
+    }
+
+    val result = SafeAnalysisEngine.analyze(message, url, isPrivacyMode, onStageProgress)
     dao.insertReport(resultToEntity(result))
     return result
   }

@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -60,6 +61,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
 import com.example.R
 import com.example.ui.components.CyberAmbientBackdrop
 import com.example.ui.components.CyberBrandGradient
@@ -100,6 +108,7 @@ fun ScamShieldApp(
   val savedReports by viewModel.savedReports.collectAsStateWithLifecycle()
 
   val isDevMode by viewModel.isDevMode.collectAsStateWithLifecycle()
+  val isBiometricLockEnabled by viewModel.isBiometricLockEnabled.collectAsStateWithLifecycle()
   val isBackgroundGuardian by viewModel.isBackgroundGuardian.collectAsStateWithLifecycle()
   val isSamsungNowbarEnabled by viewModel.isSamsungNowbarEnabled.collectAsStateWithLifecycle()
   val hasNotificationPermission by viewModel.hasNotificationPermission.collectAsStateWithLifecycle()
@@ -181,20 +190,47 @@ fun ScamShieldApp(
   }
 
   val statusTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+  val contentBackdrop = rememberLayerBackdrop()
 
-  CyberAmbientBackdrop(modifier = modifier) {
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-      val isWideScreen = maxWidth >= 720.dp
+  BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    val isWideScreen = maxWidth >= 720.dp
 
-      if (isWideScreen) {
-        // Wide / Foldable / Tablet Layout with Side NavigationRail
+    if (isWideScreen) {
+      // Wide / Foldable / Tablet Layout with Liquid Glass Side NavigationRail
+      Box(modifier = Modifier.fillMaxSize()) {
+        CyberAmbientBackdrop(
+          modifier = Modifier
+            .fillMaxSize()
+            .layerBackdrop(contentBackdrop)
+        ) {}
+
         Row(modifier = Modifier.fillMaxSize()) {
           NavigationRail(
             modifier = Modifier
               .windowInsetsPadding(WindowInsets.statusBars)
               .windowInsetsPadding(WindowInsets.navigationBars)
+              .drawBackdrop(
+                backdrop = contentBackdrop,
+                shape = { RectangleShape },
+                effects = {
+                  vibrancy()
+                  blur(6.dp.toPx())
+                  lens(
+                    refractionHeight = 14.dp.toPx(),
+                    refractionAmount = 28.dp.toPx(),
+                    depthEffect = true,
+                    chromaticAberration = true
+                  )
+                },
+                highlight = { Highlight.Default },
+                onDrawSurface = {
+                  drawRect(
+                    if (isDark) Color(0x280D2036) else Color.White.copy(alpha = 0.42f)
+                  )
+                }
+              )
               .testTag("wide_nav_rail"),
-            containerColor = if (isDark) CyberSurface else colors.surface,
+            containerColor = Color.Transparent,
             contentColor = colors.onSurface,
             header = {
               Column(
@@ -291,6 +327,7 @@ fun ScamShieldApp(
                 viewModel = viewModel,
                 dashboardMetrics = dashboardMetrics,
                 isDarkTheme = isDarkThemePref ?: isDark,
+                isBiometricLockEnabled = isBiometricLockEnabled,
                 inputText = inputText,
                 inputUrl = inputUrl,
                 isAnalyzing = isAnalyzing,
@@ -321,9 +358,15 @@ fun ScamShieldApp(
             }
           }
         }
-      } else {
-        // Mobile Portrait Layout with Floating Cyber Bottom Navigation Bar
-        Box(modifier = Modifier.fillMaxSize()) {
+      }
+    } else {
+      // Mobile Portrait Layout with Floating Liquid Glass Bottom Navigation Bar
+      Box(modifier = Modifier.fillMaxSize()) {
+        CyberAmbientBackdrop(
+          modifier = Modifier
+            .fillMaxSize()
+            .layerBackdrop(contentBackdrop)
+        ) {
           Box(
             modifier = Modifier
               .fillMaxSize()
@@ -336,6 +379,7 @@ fun ScamShieldApp(
               viewModel = viewModel,
               dashboardMetrics = dashboardMetrics,
               isDarkTheme = isDarkThemePref ?: isDark,
+              isBiometricLockEnabled = isBiometricLockEnabled,
               inputText = inputText,
               inputUrl = inputUrl,
               isAnalyzing = isAnalyzing,
@@ -364,13 +408,14 @@ fun ScamShieldApp(
               contentPadding = PaddingValues(top = statusTopPadding)
             )
           }
-
-          CyberFloatingBottomBar(
-            selectedTab = selectedTab,
-            onSelectTab = viewModel::selectTab,
-            modifier = Modifier.align(Alignment.BottomCenter)
-          )
         }
+
+        CyberFloatingBottomBar(
+          selectedTab = selectedTab,
+          onSelectTab = viewModel::selectTab,
+          backdrop = contentBackdrop,
+          modifier = Modifier.align(Alignment.BottomCenter)
+        )
       }
     }
   }
@@ -383,6 +428,7 @@ private fun MainTabContent(
   viewModel: ScamShieldViewModel,
   dashboardMetrics: DashboardSecurityMetrics,
   isDarkTheme: Boolean,
+  isBiometricLockEnabled: Boolean,
   inputText: String,
   inputUrl: String,
   isAnalyzing: Boolean,
@@ -517,10 +563,13 @@ private fun MainTabContent(
       4 -> SettingsScreen(
         isDarkTheme = isDarkTheme,
         isDevMode = isDevMode,
+        isBiometricLockEnabled = isBiometricLockEnabled,
         hasNotificationPermission = hasNotificationPermission,
         isAccessibilityEnabled = isAccessibilityEnabled,
         onToggleTheme = viewModel::toggleTheme,
         onToggleDevMode = viewModel::toggleDevMode,
+        onSetBiometricLockEnabled = viewModel::setBiometricLockEnabled,
+        onSetBiometricPromptInProgress = viewModel::setBiometricPromptInProgress,
         onRequestNotificationPermission = onRequestNotificationPermission,
         onOpenPromotionSettings = { viewModel.openPromotionSettings(context) },
         onLaunchOverlay = { viewModel.launchAssistantOverlayOverAnyApp(context) },

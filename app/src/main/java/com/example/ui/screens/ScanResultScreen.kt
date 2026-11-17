@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -28,7 +29,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Message
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Dangerous
@@ -37,12 +40,19 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -115,6 +125,55 @@ fun ScanResultScreen(
 
   val formattedTimestamp = remember(result.timestamp) {
     SimpleDateFormat("MMM dd, h:mm a", Locale.getDefault()).format(Date(result.timestamp))
+  }
+  var showSuspiciousConfirmDialog by remember { mutableStateOf(false) }
+
+  if (showSuspiciousConfirmDialog && result.inputUrl.isNotBlank()) {
+    AlertDialog(
+      onDismissRequest = { showSuspiciousConfirmDialog = false },
+      icon = {
+        Icon(
+          imageVector = Icons.Default.WarningAmber,
+          contentDescription = null,
+          tint = StatusSuspicious
+        )
+      },
+      title = {
+        Text(
+          text = "Proceed With Caution?",
+          fontFamily = SpaceGrotesk,
+          fontWeight = FontWeight.Bold,
+          color = colors.onSurface
+        )
+      },
+      text = {
+        Text(
+          text = "ScamShield flagged suspicious risk signals for this URL (${result.overallScore}/100 risk). Only open this link if you independently trust the sender.",
+          fontFamily = SpaceGrotesk,
+          fontSize = 13.sp,
+          color = colors.onSurfaceVariant,
+          lineHeight = 18.sp
+        )
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            showSuspiciousConfirmDialog = false
+            openUrlInExternalBrowser(context, result.inputUrl)
+          },
+          colors = ButtonDefaults.buttonColors(containerColor = StatusSuspicious, contentColor = Color.Black)
+        ) {
+          Text("Proceed Anyway", fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold)
+        }
+      },
+      dismissButton = {
+        OutlinedButton(onClick = { showSuspiciousConfirmDialog = false }) {
+          Text("Cancel", fontFamily = SpaceGrotesk)
+        }
+      },
+      containerColor = colors.surface,
+      shape = RoundedCornerShape(20.dp)
+    )
   }
 
   LazyColumn(
@@ -307,8 +366,96 @@ fun ScanResultScreen(
 
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically
           ) {
+            if (result.inputUrl.isNotBlank()) {
+              when (result.threatLevel) {
+                ThreatLevel.DANGER -> {
+                  Row(
+                    modifier = Modifier
+                      .clip(RoundedCornerShape(10.dp))
+                      .background(StatusDanger.copy(alpha = 0.14f))
+                      .border(1.dp, StatusDanger.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                      .padding(horizontal = 12.dp, vertical = 8.dp)
+                      .testTag("verdict_blocked_badge"),
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Icon(
+                      imageVector = Icons.Default.Block,
+                      contentDescription = "Link Blocked",
+                      tint = StatusDanger,
+                      modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                      text = "Blocked • Unsafe",
+                      fontFamily = SpaceGrotesk,
+                      fontWeight = FontWeight.Bold,
+                      fontSize = 12.sp,
+                      color = StatusDanger
+                    )
+                  }
+                }
+                ThreatLevel.SUSPICIOUS -> {
+                  Box(
+                    modifier = Modifier
+                      .clip(RoundedCornerShape(10.dp))
+                      .background(StatusSuspicious.copy(alpha = 0.14f))
+                      .border(1.dp, StatusSuspicious.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                      .clickable { showSuspiciousConfirmDialog = true }
+                      .padding(horizontal = 12.dp, vertical = 8.dp)
+                      .testTag("verdict_caution_open_btn")
+                  ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                      Icon(
+                        imageVector = Icons.Default.WarningAmber,
+                        contentDescription = null,
+                        tint = StatusSuspicious,
+                        modifier = Modifier.size(14.dp)
+                      )
+                      Spacer(modifier = Modifier.width(6.dp))
+                      Text(
+                        text = "Open with Caution",
+                        fontFamily = SpaceGrotesk,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        color = StatusSuspicious
+                      )
+                    }
+                  }
+                }
+                ThreatLevel.SAFE -> {
+                  Box(
+                    modifier = Modifier
+                      .clip(RoundedCornerShape(10.dp))
+                      .background(StatusSafe.copy(alpha = 0.14f))
+                      .border(1.dp, StatusSafe.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                      .clickable { openUrlInExternalBrowser(context, result.inputUrl) }
+                      .padding(horizontal = 12.dp, vertical = 8.dp)
+                      .testTag("verdict_safe_open_btn")
+                  ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                      Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = null,
+                        tint = StatusSafe,
+                        modifier = Modifier.size(14.dp)
+                      )
+                      Spacer(modifier = Modifier.width(6.dp))
+                      Text(
+                        text = "Open Verified Link",
+                        fontFamily = SpaceGrotesk,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = StatusSafe
+                      )
+                    }
+                  }
+                }
+              }
+            }
+
             val actionLabel = when {
               !isAccessibilityEnabled -> "Enable Auto-Guard"
               result.inputUrl.isNotBlank() -> "Copy Safe Link"
@@ -572,6 +719,33 @@ private fun SummaryDivider() {
     thickness = 1.dp,
     color = if (isDark) CyberBorder.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
   )
+}
+
+private fun openUrlInExternalBrowser(context: Context, rawUrl: String) {
+  val normalized = if (rawUrl.startsWith("http://", ignoreCase = true) || rawUrl.startsWith("https://", ignoreCase = true)) {
+    rawUrl
+  } else {
+    "https://$rawUrl"
+  }
+  try {
+    val baseIntent = Intent(Intent.ACTION_VIEW, Uri.parse(normalized)).apply {
+      addCategory(Intent.CATEGORY_BROWSABLE)
+      // Hint Chromium/Custom Tabs browsers when supported
+      putExtra("android.support.customtabs.extra.SESSION", null as android.os.Bundle?)
+    }
+    val candidates = context.packageManager.queryIntentActivities(baseIntent, 0)
+      .filter { it.activityInfo?.packageName != context.packageName }
+    val targetPkg = candidates.firstOrNull {
+      it.activityInfo?.packageName?.contains("chrome", ignoreCase = true) == true
+    }?.activityInfo?.packageName ?: candidates.firstOrNull()?.activityInfo?.packageName
+
+    if (!targetPkg.isNullOrBlank()) {
+      baseIntent.setPackage(targetPkg)
+    }
+    context.startActivity(baseIntent)
+  } catch (e: Exception) {
+    Toast.makeText(context, "No external browser available for this link.", Toast.LENGTH_SHORT).show()
+  }
 }
 
 private fun buildResultShareSummary(result: ThreatAnalysisResult): String {

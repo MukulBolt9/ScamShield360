@@ -97,6 +97,15 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
   )
   val isDarkTheme: StateFlow<Boolean?> = _isDarkTheme.asStateFlow()
 
+  // Biometric App Lock preference (persisted) & session unlock state
+  private val _isBiometricLockEnabled = MutableStateFlow(
+    prefs.getBoolean("is_biometric_lock_enabled", false)
+  )
+  val isBiometricLockEnabled: StateFlow<Boolean> = _isBiometricLockEnabled.asStateFlow()
+
+  private val _isAppUnlocked = MutableStateFlow(!_isBiometricLockEnabled.value)
+  val isAppUnlocked: StateFlow<Boolean> = _isAppUnlocked.asStateFlow()
+
   // Dev Mode toggle
   private val _isDevMode = MutableStateFlow(false)
   val isDevMode: StateFlow<Boolean> = _isDevMode.asStateFlow()
@@ -271,6 +280,29 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
     prefs.edit().putBoolean("is_dark_theme", newTheme).apply()
   }
 
+  @Volatile
+  private var isBiometricPromptInProgress: Boolean = false
+
+  fun setBiometricPromptInProgress(inProgress: Boolean) {
+    isBiometricPromptInProgress = inProgress
+  }
+
+  fun setBiometricLockEnabled(enabled: Boolean) {
+    _isBiometricLockEnabled.value = enabled
+    prefs.edit().putBoolean("is_biometric_lock_enabled", enabled).apply()
+    _isAppUnlocked.value = true
+  }
+
+  fun unlockApp() {
+    _isAppUnlocked.value = true
+  }
+
+  fun lockAppIfEnabled() {
+    if (_isBiometricLockEnabled.value && !isBiometricPromptInProgress) {
+      _isAppUnlocked.value = false
+    }
+  }
+
   fun toggleDevMode() {
     _isDevMode.value = !_isDevMode.value
   }
@@ -394,15 +426,14 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
     viewModelScope.launch {
       _isAnalyzing.value = true
       if (showDelay) {
-        _analysisProgress.value = "Consulting PhishTank & multi-vendor threat intelligence..."
-        delay(280)
-        _analysisProgress.value = "Inspecting redirect destinations & page forms..."
-        delay(320)
-        _analysisProgress.value = "Synthesizing evidence & identity consistency..."
-        delay(280)
+        _analysisProgress.value = "Checking local cache & threat feeds..."
       }
 
-      val result = repository.analyze(msg, url, _isPrivacyMode.value)
+      val result = repository.analyze(msg, url, _isPrivacyMode.value) { stage ->
+        if (showDelay) {
+          _analysisProgress.value = stage
+        }
+      }
       _currentResult.value = result
       _isAnalyzing.value = false
       _analysisProgress.value = ""

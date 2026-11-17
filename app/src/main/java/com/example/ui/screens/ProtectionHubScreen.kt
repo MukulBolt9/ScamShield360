@@ -28,13 +28,12 @@ import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -42,11 +41,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
 import com.example.data.model.ThreatAnalysisResult
 import com.example.data.repository.RadarTrend
 import com.example.ui.QuizQuestion
 import com.example.ui.components.CyberBrandGradient
 import com.example.ui.components.CyberGlassCard
+import com.example.ui.components.LiquidGlassSwitch
 import com.example.ui.theme.CyberBlue
 import com.example.ui.theme.CyberCyan
 import com.example.ui.theme.CyberPurple
@@ -116,42 +123,98 @@ fun ProtectionHubScreen(
 
       Spacer(modifier = Modifier.height(12.dp))
 
-      Row(
+      val tabBarBackdrop = rememberLayerBackdrop()
+      Box(
         modifier = Modifier
           .fillMaxWidth()
           .clip(RoundedCornerShape(16.dp))
-          .background(if (isDark) Color(0xFF0C1D30) else colors.surfaceVariant)
-          .border(1.dp, colors.outline, RoundedCornerShape(16.dp))
-          .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
       ) {
-        val subTabs = listOf(
-          0 to "Shields",
-          1 to "Vault (${savedReports.size})",
-          2 to "Academy"
-        )
-        subTabs.forEach { (idx, label) ->
-          val active = selectedSubTab == idx
-          Box(
-            modifier = Modifier
-              .weight(1f)
-              .height(40.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .then(
-                if (active) Modifier.background(CyberBrandGradient)
-                else Modifier.background(Color.Transparent)
+        Box(
+          modifier = Modifier
+            .matchParentSize()
+            .layerBackdrop(tabBarBackdrop)
+            .background(
+              brush = Brush.horizontalGradient(
+                colors = if (isDark) {
+                  listOf(
+                    Color(0xFF0A243C),
+                    Color(0xFF144268),
+                    Color(0xFF282058),
+                    Color(0xFF0C2238)
+                  )
+                } else {
+                  listOf(colors.surfaceVariant, Color.White, colors.surfaceVariant)
+                }
               )
-              .clickable { onSelectSubTab(idx) }
-              .testTag("protection_subtab_$idx"),
-            contentAlignment = Alignment.Center
-          ) {
-            Text(
-              text = label,
-              fontFamily = SpaceGrotesk,
-              fontSize = 12.sp,
-              fontWeight = FontWeight.Bold,
-              color = if (active) Color.White else colors.onSurfaceVariant
             )
+        )
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .drawBackdrop(
+              backdrop = tabBarBackdrop,
+              shape = { RoundedCornerShape(16.dp) },
+              effects = {
+                vibrancy()
+                blur(4.dp.toPx())
+                lens(
+                  refractionHeight = 14.dp.toPx(),
+                  refractionAmount = 32.dp.toPx(),
+                  depthEffect = true,
+                  chromaticAberration = true
+                )
+              },
+              highlight = { Highlight.Default },
+              onDrawSurface = {
+                drawRect(if (isDark) Color(0x220E243D) else Color.White.copy(alpha = 0.42f))
+              }
+            )
+            .border(
+              width = 1.dp,
+              brush = Brush.verticalGradient(
+                listOf(
+                  if (isDark) Color.White.copy(alpha = 0.36f) else Color.White.copy(alpha = 0.85f),
+                  if (isDark) CyberCyan.copy(alpha = 0.22f) else colors.outline.copy(alpha = 0.45f)
+                )
+              ),
+              shape = RoundedCornerShape(16.dp)
+            )
+            .padding(4.dp),
+          horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+          val subTabs = listOf(
+            0 to "Shields",
+            1 to "Vault (${savedReports.size})",
+            2 to "Academy"
+          )
+          subTabs.forEach { (idx, label) ->
+            val active = selectedSubTab == idx
+            Box(
+              modifier = Modifier
+                .weight(1f)
+                .height(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .then(
+                  if (active) {
+                    Modifier
+                      .background(CyberBrandGradient)
+                      .border(0.8.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                  } else {
+                    Modifier.background(Color.Transparent)
+                  }
+                )
+                .clickable { onSelectSubTab(idx) }
+                .testTag("protection_subtab_$idx"),
+              contentAlignment = Alignment.Center
+            ) {
+              Text(
+                text = label,
+                fontFamily = SpaceGrotesk,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (active) Color.White else colors.onSurface
+              )
+            }
           }
         }
       }
@@ -314,13 +377,10 @@ private fun ShieldsTabContent(
             fontSize = 13.sp,
             color = colors.onSurface
           )
-          Switch(
+          LiquidGlassSwitch(
             checked = isSamsungNowbarEnabled,
             onCheckedChange = { onToggleSamsungNowbar() },
-            colors = SwitchDefaults.colors(
-              checkedThumbColor = Color.White,
-              checkedTrackColor = CyberPurple
-            )
+            checkedTrackColor = CyberPurple
           )
         }
       }
@@ -376,13 +436,10 @@ private fun ShieldsTabContent(
               )
             }
           }
-          Switch(
+          LiquidGlassSwitch(
             checked = isAutomationMode,
             onCheckedChange = { onToggleAutomationMode() },
-            colors = SwitchDefaults.colors(
-              checkedThumbColor = Color.White,
-              checkedTrackColor = CyberBlue
-            )
+            checkedTrackColor = CyberBlue
           )
         }
 
@@ -523,13 +580,10 @@ private fun ShieldToggleCard(
 
       Spacer(modifier = Modifier.width(10.dp))
 
-      Switch(
+      LiquidGlassSwitch(
         checked = checked,
         onCheckedChange = onCheckedChange,
-        colors = SwitchDefaults.colors(
-          checkedThumbColor = Color.White,
-          checkedTrackColor = accent
-        )
+        checkedTrackColor = accent
       )
     }
   }
