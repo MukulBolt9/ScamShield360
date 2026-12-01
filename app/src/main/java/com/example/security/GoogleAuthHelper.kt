@@ -205,6 +205,3 @@ object GoogleAuthHelper {
     }
   }
 }
-    }
-  }
-}
