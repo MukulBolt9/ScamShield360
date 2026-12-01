@@ -91,11 +91,28 @@ object TyposquattingDetector {
     "ncert.nic.in", "india.gov.in", "nic.in", "gov.in", "uidai.gov.in", "incometax.gov.in"
   )
 
+  private fun detectEmbeddedRestrictedSpoof(host: String): Pair<String, String>? {
+    val h = host.lowercase()
+    if (h.contains(".bank.in.")) return ".bank.in." to "RBI Restricted .bank.in Domain"
+    if (h.contains(".gov.in.")) return ".gov.in." to "Government of India (.gov.in)"
+    if (h.contains(".nic.in.")) return ".nic.in." to "Government of India (.nic.in)"
+    if (h.contains(".gov.uk.")) return ".gov.uk." to "UK Government (.gov.uk)"
+    if (h.contains(".bank.") && !h.endsWith(".bank.in")) {
+      return ".bank." to "Official .bank Registry"
+    }
+    val validGovSuffixes = listOf(".gov.in", ".gov.uk", ".gov.au", ".gov.ca", ".gov.sg")
+    if (h.contains(".gov.") && validGovSuffixes.none { h.endsWith(it) }) {
+      return ".gov." to "Government (.gov) Domain"
+    }
+    return null
+  }
+
   fun isTopLegitimateDomain(host: String): Boolean {
     val h = host.lowercase()
+    if (detectEmbeddedRestrictedSpoof(h) != null) return false
     if (TOP_LEGITIMATE_DOMAINS.contains(h)) return true
-    val legitimateTlds = listOf(".bank.in", ".bank", ".gov.in", ".nic.in", ".gov", ".gov.uk", ".edu.in", ".ac.in", ".edu", ".org.in")
-    if (legitimateTlds.any { tld -> h == tld.removePrefix(".") || h.endsWith(tld) }) return true
+    val strictlyGatedTlds = listOf(".bank.in", ".bank", ".gov.in", ".nic.in", ".gov", ".gov.uk", ".edu", ".edu.in", ".ac.in")
+    if (strictlyGatedTlds.any { tld -> h == tld.removePrefix(".") || h.endsWith(tld) }) return true
     return TOP_LEGITIMATE_DOMAINS.any { h.endsWith(".$it") }
   }
 
@@ -152,34 +169,67 @@ object TyposquattingDetector {
     var hasDeceptiveSubdomain = false
 
     val hostLower = clean.lowercase()
-    
-    // Check against brand registry
-    for (entry in BRAND_REGISTRY) {
-      val matchedKeyword = entry.keywords.firstOrNull { kw ->
-        hostLower.contains(kw)
-      }
 
-      if (matchedKeyword != null) {
-        // Check if host matches any official domain exactly or as a subdomain of an official domain or uses restricted .bank/.bank.in TLD
-        val isOfficial = entry.officialDomains.any { off ->
-          hostLower == off || hostLower.endsWith(".$off")
-        } || (hostLower.endsWith(".bank") && hostLower.contains(matchedKeyword)) || (hostLower.endsWith(".bank.in") && hostLower.contains(matchedKeyword))
+    // 4a. Restricted Institutional TLD Spoofing (e.g. xyz.bank.in.com, portal.gov.in.xyz, hdfc.bank.com)
+    val matchedEmbeddedTld = detectEmbeddedRestrictedSpoof(hostLower)
+    if (matchedEmbeddedTld != null) {
+      val (pattern, institutionLabel) = matchedEmbeddedTld
+      val realTld = hostLower.substringAfterLast('.', "")
+      detectedBrand = institutionLabel
+      hasDeceptiveSubdomain = true
+      score += 85
+      redFlags.add(
+        "CRITICAL: Deceptive domain spoofs $institutionLabel by placing '${pattern.trim('.')}' as a subdomain under '.$realTld' ($clean)."
+      )
+    }
 
-        if (!isOfficial) {
+    // 4b. Embedded official brand domain followed by another TLD (e.g. sbi.co.in.com, google.com.verify.xyz)
+    if (detectedBrand == null) {
+      for (entry in BRAND_REGISTRY) {
+        val spoofedOfficial = entry.officialDomains.firstOrNull { off ->
+          hostLower != off && !hostLower.endsWith(".$off") && hostLower.contains("$off.")
+        }
+        if (spoofedOfficial != null) {
           detectedBrand = entry.displayName
           hasDeceptiveSubdomain = true
-          score += 70
+          score += 85
           redFlags.add(
-            "CRITICAL: Unauthorized domain impersonating ${entry.displayName}! Official domain is ${entry.officialDomains.first()} (Target: '$clean')"
+            "CRITICAL: Fake domain embeds official address '$spoofedOfficial' inside an unrelated host '$clean'."
           )
-
-          // Extra check for appended numbers or deceptive keywords (e.g. axisbank123, sbi-kyc, hdfc-update)
-          val suffixPattern = Regex("(${Regex.escape(matchedKeyword)})[\\-_]?(?:\\d+|login|verify|online|kyc|pan|secure|auth|support|alert|update|portal|service)", RegexOption.IGNORE_CASE)
-          if (suffixPattern.containsMatchIn(hostLower) || hostLower.contains("${matchedKeyword}123")) {
-            score += 20
-            redFlags.add("Lookalike brand permutation: Contains appended digits/scam lure terms imitating authentic login portal")
-          }
           break
+        }
+      }
+    }
+
+    // 4c. Check against brand registry keywords
+    if (detectedBrand == null) {
+      for (entry in BRAND_REGISTRY) {
+        val matchedKeyword = entry.keywords.firstOrNull { kw ->
+          hostLower.contains(kw)
+        }
+
+        if (matchedKeyword != null) {
+          // Check if host matches any official domain exactly or as a subdomain of an official domain or uses restricted .bank/.bank.in TLD
+          val isOfficial = entry.officialDomains.any { off ->
+            hostLower == off || hostLower.endsWith(".$off")
+          } || (hostLower.endsWith(".bank") && hostLower.contains(matchedKeyword)) || (hostLower.endsWith(".bank.in") && hostLower.contains(matchedKeyword))
+
+          if (!isOfficial) {
+            detectedBrand = entry.displayName
+            hasDeceptiveSubdomain = true
+            score += 70
+            redFlags.add(
+              "CRITICAL: Unauthorized domain impersonating ${entry.displayName}! Official domain is ${entry.officialDomains.first()} (Target: '$clean')"
+            )
+
+            // Extra check for appended numbers or deceptive keywords (e.g. axisbank123, sbi-kyc, hdfc-update)
+            val suffixPattern = Regex("(${Regex.escape(matchedKeyword)})[\\-_]?(?:\\d+|login|verify|online|kyc|pan|secure|auth|support|alert|update|portal|service)", RegexOption.IGNORE_CASE)
+            if (suffixPattern.containsMatchIn(hostLower) || hostLower.contains("${matchedKeyword}123")) {
+              score += 20
+              redFlags.add("Lookalike brand permutation: Contains appended digits/scam lure terms imitating authentic login portal")
+            }
+            break
+          }
         }
       }
     }

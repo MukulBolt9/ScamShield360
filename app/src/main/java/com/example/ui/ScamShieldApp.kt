@@ -132,6 +132,7 @@ fun ScamShieldApp(
   val activeDomainSummary by viewModel.activeDomainSummary.collectAsStateWithLifecycle()
   val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
   val isCloudSynced by viewModel.isCloudSynced.collectAsStateWithLifecycle()
+  val votedHelpfulIds by viewModel.votedHelpfulIds.collectAsStateWithLifecycle()
 
   val notificationPermissionLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestPermission()
@@ -367,6 +368,7 @@ fun ScamShieldApp(
                 activeDomainSummary = activeDomainSummary,
                 currentUser = currentUser,
                 isCloudSynced = isCloudSynced,
+                votedHelpfulIds = votedHelpfulIds,
                 onRequestNotificationPermission = requestNotifPermission,
                 contentPadding = PaddingValues(top = statusTopPadding)
               )
@@ -424,6 +426,7 @@ fun ScamShieldApp(
               activeDomainSummary = activeDomainSummary,
               currentUser = currentUser,
               isCloudSynced = isCloudSynced,
+              votedHelpfulIds = votedHelpfulIds,
               onRequestNotificationPermission = requestNotifPermission,
               contentPadding = PaddingValues(top = statusTopPadding)
             )
@@ -478,6 +481,7 @@ private fun MainTabContent(
   activeDomainSummary: com.example.data.model.DomainTrustSummary? = null,
   currentUser: com.google.firebase.auth.FirebaseUser? = null,
   isCloudSynced: Boolean = false,
+  votedHelpfulIds: Set<String> = emptySet(),
   onRequestNotificationPermission: () -> Unit,
   contentPadding: PaddingValues
 ) {
@@ -575,6 +579,7 @@ private fun MainTabContent(
         quizQuestions = viewModel.academyQuiz,
         userQuizAnswers = userQuizAnswers,
         communityReviews = communityReviews,
+        votedHelpfulIds = votedHelpfulIds,
         domainSearchQuery = domainSearchQuery,
         activeDomainSummary = activeDomainSummary,
         currentUser = currentUser,
@@ -588,6 +593,9 @@ private fun MainTabContent(
           viewModel.submitAppFeedback(r, t, a)
         },
         onMarkReviewHelpful = viewModel::markReviewHelpful,
+        onDeleteReview = { id ->
+          viewModel.deleteReview(id)
+        },
         onToggleBackgroundGuardian = { viewModel.toggleBackgroundGuardian(context) },
         onToggleSamsungNowbar = { viewModel.toggleSamsungNowbar(context) },
         onOpenPromotionSettings = { viewModel.openPromotionSettings(context) },

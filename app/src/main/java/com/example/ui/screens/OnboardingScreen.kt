@@ -50,7 +50,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -204,45 +203,68 @@ fun OnboardingScreen(
             color = CyberCyan
           )
 
-          if (pagerState.currentPage < pages.lastIndex) {
-            Box(
-              modifier = Modifier
-                .defaultMinSize(minHeight = 40.dp)
-                .clip(CircleShape)
-                .background(CyberCard.copy(alpha = 0.72f))
-                .border(1.dp, Color(0xFF284764), CircleShape)
-                .clickable {
-                  coroutineScope.launch {
-                    pagerState.animateScrollToPage(pages.lastIndex)
-                  }
+          if (pagerState.currentPage > 0 || pagerState.currentPage < pages.lastIndex) {
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              if (pagerState.currentPage > 0) {
+                Box(
+                  modifier = Modifier
+                    .defaultMinSize(minHeight = 40.dp)
+                    .clip(CircleShape)
+                    .background(CyberCard.copy(alpha = 0.72f))
+                    .border(1.dp, Color(0xFF284764), CircleShape)
+                    .clickable {
+                      coroutineScope.launch {
+                        pagerState.animateScrollToPage(pagerState.currentPage - 1)
+                      }
+                    }
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .testTag("onboarding_back_button"),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Previous slide",
+                    tint = CyberTextPrimary,
+                    modifier = Modifier.size(16.dp)
+                  )
                 }
-                .padding(horizontal = 18.dp, vertical = 8.dp)
-                .testTag("onboarding_skip_button"),
-              contentAlignment = Alignment.Center
-            ) {
-              Text(
-                text = "Skip",
-                fontFamily = SpaceGrotesk,
-                fontWeight = FontWeight.Medium,
-                fontSize = 13.sp,
-                color = CyberTextPrimary
-              )
-            }
-          } else {
-            Box(
-              modifier = Modifier
-                .clip(CircleShape)
-                .background(StatusSafe.copy(alpha = 0.14f))
-                .border(1.dp, StatusSafe.copy(alpha = 0.4f), CircleShape)
-                .padding(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-              Text(
-                text = "Final Step",
-                fontFamily = JetBrainsMono,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                color = StatusSafe
-              )
+              }
+
+              if (pagerState.currentPage < pages.lastIndex) {
+                Row(
+                  modifier = Modifier
+                    .defaultMinSize(minHeight = 40.dp)
+                    .clip(CircleShape)
+                    .background(CyberCard.copy(alpha = 0.72f))
+                    .border(1.dp, Color(0xFF284764), CircleShape)
+                    .clickable {
+                      coroutineScope.launch {
+                        pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                      }
+                    }
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .testTag("onboarding_next_button"),
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Text(
+                    text = "Tour",
+                    fontFamily = SpaceGrotesk,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 12.sp,
+                    color = CyberTextPrimary
+                  )
+                  Spacer(modifier = Modifier.width(4.dp))
+                  Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = "Next slide",
+                    tint = CyberCyan,
+                    modifier = Modifier.size(14.dp)
+                  )
+                }
+              }
             }
           }
         }
@@ -259,14 +281,14 @@ fun OnboardingScreen(
             modifier = Modifier
               .fillMaxSize()
               .verticalScroll(rememberScrollState())
-              .padding(top = 8.dp, bottom = 8.dp),
+              .padding(top = 6.dp, bottom = 6.dp),
             verticalArrangement = Arrangement.SpaceBetween
           ) {
             // Distinct Hero Visual per page
             Box(
               modifier = Modifier
                 .fillMaxWidth()
-                .height(250.dp),
+                .height(205.dp),
               contentAlignment = Alignment.Center
             ) {
               when (pageIndex) {
@@ -361,25 +383,11 @@ fun OnboardingScreen(
                   }
                 }
               }
-
-              // Accept Terms & Conditions Checkbox Card on Final Page
-              if (pageIndex == pages.lastIndex) {
-                Spacer(modifier = Modifier.height(16.dp))
-                TermsAcceptanceCard(
-                  checked = termsAccepted,
-                  showError = showTermsError,
-                  onCheckedChange = { checked ->
-                    termsAccepted = checked
-                    if (checked) showTermsError = false
-                  },
-                  onReadTermsClick = { showFullTermsDialog = true }
-                )
-              }
             }
           }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         // Interactive Pagination Indicators
         Row(
@@ -420,66 +428,37 @@ fun OnboardingScreen(
           )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Bottom Navigation CTA Row
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          if (pagerState.currentPage > 0) {
-            OutlinedButton(
-              onClick = {
-                coroutineScope.launch {
-                  pagerState.animateScrollToPage(pagerState.currentPage - 1)
-                }
-              },
-              shape = CircleShape,
-              modifier = Modifier
-                .height(54.dp)
-                .testTag("onboarding_back_button")
-            ) {
-              Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Previous page",
-                tint = CyberTextPrimary,
-                modifier = Modifier.size(18.dp)
-              )
+        // License, Terms & Conditions Checkbox (immediately accessible on starting page)
+        TermsAcceptanceCard(
+          checked = termsAccepted,
+          showError = showTermsError,
+          onCheckedChange = { checked ->
+            termsAccepted = checked
+            if (checked) showTermsError = false
+          },
+          onReadTermsClick = { showFullTermsDialog = true }
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Bottom Primary Get Started CTA on starting & all onboarding pages
+        CyberGradientButton(
+          text = "Get Started",
+          icon = Icons.AutoMirrored.Filled.ArrowForward,
+          onClick = {
+            if (termsAccepted) {
+              onFinishOnboarding()
+            } else {
+              showTermsError = true
             }
-          }
-
-          if (pagerState.currentPage < pages.lastIndex) {
-            CyberGradientButton(
-              text = "Continue",
-              icon = Icons.AutoMirrored.Filled.ArrowForward,
-              onClick = {
-                coroutineScope.launch {
-                  pagerState.animateScrollToPage(pagerState.currentPage + 1)
-                }
-              },
-              modifier = Modifier
-                .weight(1f)
-                .testTag("onboarding_next_button"),
-              height = 54.dp
-            )
-          } else {
-            CyberGradientButton(
-              text = "Get Started",
-              onClick = {
-                if (termsAccepted) {
-                  onFinishOnboarding()
-                } else {
-                  showTermsError = true
-                }
-              },
-              modifier = Modifier
-                .weight(1f)
-                .testTag("onboarding_get_started_button"),
-              height = 54.dp
-            )
-          }
-        }
+          },
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("onboarding_get_started_button"),
+          height = 54.dp
+        )
 
         Spacer(modifier = Modifier.height(6.dp))
       }
@@ -531,7 +510,7 @@ private fun TermsAcceptanceCard(
       Spacer(modifier = Modifier.width(6.dp))
       Column(modifier = Modifier.weight(1f)) {
         Text(
-          text = "I accept the Terms & Conditions and Privacy Policy",
+          text = "I agree to the License, Terms & Conditions, and Privacy Policy",
           fontFamily = SpaceGrotesk,
           fontWeight = FontWeight.SemiBold,
           fontSize = 13.sp,
@@ -556,7 +535,7 @@ private fun TermsAcceptanceCard(
       verticalAlignment = Alignment.CenterVertically
     ) {
       Text(
-        text = "Read full Terms & Privacy Policy →",
+        text = "Read full License, Terms & Privacy Policy →",
         fontFamily = SpaceGrotesk,
         fontWeight = FontWeight.Bold,
         fontSize = 12.sp,
@@ -572,7 +551,7 @@ private fun TermsAcceptanceCard(
 
     AnimatedVisibility(visible = showError && !checked) {
       Text(
-        text = "Please check the box above to accept Terms & Conditions before continuing.",
+        text = "Please check the box above to agree to the License & Terms before getting started.",
         fontFamily = SpaceGrotesk,
         fontWeight = FontWeight.SemiBold,
         fontSize = 11.sp,
@@ -593,7 +572,7 @@ private fun TermsAndPrivacyDialog(
     onDismissRequest = onDismiss,
     title = {
       Text(
-        text = "Terms & Privacy Policy",
+        text = "License, Terms & Privacy Policy",
         fontFamily = SpaceGrotesk,
         fontWeight = FontWeight.Bold,
         fontSize = 18.sp,
@@ -608,7 +587,21 @@ private fun TermsAndPrivacyDialog(
         verticalArrangement = Arrangement.spacedBy(10.dp)
       ) {
         Text(
-          text = "1. Zero-PII Link & Message Analysis",
+          text = "1. Software License & Authorized Use",
+          fontFamily = SpaceGrotesk,
+          fontWeight = FontWeight.Bold,
+          fontSize = 13.sp,
+          color = CyberCyan
+        )
+        Text(
+          text = "ScamShield 360 grants you a personal, non-exclusive, revocable license to analyze suspicious messages and links for safety. Do not reverse-engineer, abuse community review feeds, or automate bulk queries.",
+          fontFamily = SpaceGrotesk,
+          fontSize = 12.sp,
+          color = colors.onSurfaceVariant,
+          lineHeight = 17.sp
+        )
+        Text(
+          text = "2. Zero-PII Link & Message Analysis",
           fontFamily = SpaceGrotesk,
           fontWeight = FontWeight.Bold,
           fontSize = 13.sp,
@@ -622,7 +615,7 @@ private fun TermsAndPrivacyDialog(
           lineHeight = 17.sp
         )
         Text(
-          text = "2. Optional Accessibility & Banking Shield",
+          text = "3. Optional Accessibility & Banking Shield",
           fontFamily = SpaceGrotesk,
           fontWeight = FontWeight.Bold,
           fontSize = 13.sp,
@@ -636,7 +629,7 @@ private fun TermsAndPrivacyDialog(
           lineHeight = 17.sp
         )
         Text(
-          text = "3. Firebase Community Website Reviews",
+          text = "4. Firebase Community Website Reviews",
           fontFamily = SpaceGrotesk,
           fontWeight = FontWeight.Bold,
           fontSize = 13.sp,

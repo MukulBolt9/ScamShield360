@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.AiFinding
 import com.example.data.model.FindingSeverity
+import com.example.data.model.ThreatLevel
 import com.example.ui.theme.AccentBlue
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.SpaceGrotesk
@@ -41,9 +42,11 @@ import com.example.ui.theme.StatusSuspicious
 fun AiFindingsCard(
   findings: List<AiFinding>,
   isDevMode: Boolean,
-  modifier: Modifier = Modifier
+  modifier: Modifier = Modifier,
+  threatLevel: ThreatLevel = ThreatLevel.SUSPICIOUS
 ) {
   val colors = MaterialTheme.colorScheme
+  val isSafe = threatLevel == ThreatLevel.SAFE
 
   Column(
     modifier = modifier
@@ -62,20 +65,20 @@ fun AiFindingsCard(
       Icon(
         imageVector = Icons.Default.Psychology,
         contentDescription = null,
-        tint = AccentBlue,
+        tint = if (isSafe) StatusSafe else AccentBlue,
         modifier = Modifier.size(20.dp)
       )
       Spacer(modifier = Modifier.width(8.dp))
       Column {
         Text(
-          text = "Why was this flagged?",
+          text = if (isSafe) "Security Verification Breakdown" else "Why was this flagged?",
           fontFamily = SpaceGrotesk,
           fontWeight = FontWeight.Bold,
           fontSize = 15.sp,
           color = colors.onSurface
         )
         Text(
-          text = "Clear breakdown of warning signals detected",
+          text = if (isSafe) "Observed safety signals and clean domain checks" else "Clear breakdown of warning signals detected",
           fontFamily = SpaceGrotesk,
           fontSize = 11.sp,
           color = colors.onSurfaceVariant
@@ -87,7 +90,11 @@ fun AiFindingsCard(
 
     if (findings.isEmpty()) {
       Text(
-        text = "No warning signs observed. Domain and links match normal legitimate behavior.",
+        text = if (isSafe) {
+          "No warning signs observed. Domain, DNS routing, and threat intelligence feeds match normal legitimate behavior."
+        } else {
+          "Elevated risk based on unverified host or anomalous heuristic signals. Proceed with caution."
+        },
         fontFamily = SpaceGrotesk,
         fontSize = 12.sp,
         color = colors.onSurfaceVariant

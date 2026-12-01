@@ -66,6 +66,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.ThumbUpOffAlt
 import androidx.compose.ui.platform.LocalContext
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -80,10 +86,47 @@ import java.util.Locale
 fun ReviewCard(
   review: FirestoreWebsiteReview,
   onHelpfulClick: () -> Unit,
-  modifier: Modifier = Modifier
+  modifier: Modifier = Modifier,
+  canDelete: Boolean = false,
+  hasVotedHelpful: Boolean = false,
+  onDeleteClick: () -> Unit = {}
 ) {
   val colors = MaterialTheme.colorScheme
   val isDark = colors.background.red < 0.5f
+  var showDeleteConfirm by remember { mutableStateOf(false) }
+
+  if (showDeleteConfirm) {
+    AlertDialog(
+      onDismissRequest = { showDeleteConfirm = false },
+      title = {
+        Text("Delete Review?", fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold)
+      },
+      text = {
+        Text(
+          text = "This will permanently remove your review for ${review.domain} from Firebase and your device.",
+          fontFamily = SpaceGrotesk,
+          fontSize = 13.sp
+        )
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            showDeleteConfirm = false
+            onDeleteClick()
+          },
+          colors = ButtonDefaults.buttonColors(containerColor = StatusDanger),
+          modifier = Modifier.testTag("confirm_delete_review_btn")
+        ) {
+          Text("Delete", color = Color.White, fontWeight = FontWeight.Bold)
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showDeleteConfirm = false }) {
+          Text("Cancel")
+        }
+      }
+    )
+  }
 
   val verdictColor = when (review.verdict.uppercase()) {
     "SAFE" -> StatusSafe
@@ -97,6 +140,12 @@ fun ReviewCard(
     } ?: "Recent"
   }
 
+  val helpfulSummary = when (review.helpfulCount) {
+    0 -> "No helpful votes yet"
+    1 -> "1 person found this helpful"
+    else -> "${review.helpfulCount} people found this helpful"
+  }
+
   CyberGlassCard(
     modifier = modifier.fillMaxWidth(),
     cornerRadius = 16.dp,
@@ -104,7 +153,7 @@ fun ReviewCard(
     contentPadding = 14.dp
   ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-      // Top Row: Domain + Verdict Badge
+      // Top Row: Domain + Verdict Badge + Optional Poster Delete
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -130,9 +179,9 @@ fun ReviewCard(
                 )
               }
             }
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
-              text = "by ${review.authorName}",
+              text = "${review.rating}/5 • by ${review.authorName}",
               fontFamily = SpaceGrotesk,
               fontSize = 11.sp,
               color = colors.onSurfaceVariant
@@ -140,21 +189,39 @@ fun ReviewCard(
           }
         }
 
-        // Verdict Badge
-        Box(
-          modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(verdictColor.copy(alpha = 0.16f))
-            .border(1.dp, verdictColor.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-        ) {
-          Text(
-            text = review.verdict,
-            fontFamily = JetBrainsMono,
-            fontWeight = FontWeight.Bold,
-            fontSize = 10.sp,
-            color = verdictColor
-          )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          if (canDelete) {
+            IconButton(
+              onClick = { showDeleteConfirm = true },
+              modifier = Modifier
+                .size(34.dp)
+                .testTag("delete_review_btn_${review.id}")
+            ) {
+              Icon(
+                imageVector = Icons.Default.DeleteOutline,
+                contentDescription = "Delete your review",
+                tint = StatusDanger,
+                modifier = Modifier.size(18.dp)
+              )
+            }
+          }
+
+          // Verdict Badge
+          Box(
+            modifier = Modifier
+              .clip(RoundedCornerShape(8.dp))
+              .background(verdictColor.copy(alpha = 0.16f))
+              .border(1.dp, verdictColor.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+              .padding(horizontal = 8.dp, vertical = 4.dp)
+          ) {
+            Text(
+              text = review.verdict,
+              fontFamily = JetBrainsMono,
+              fontWeight = FontWeight.Bold,
+              fontSize = 10.sp,
+              color = verdictColor
+            )
+          }
         }
       }
 
@@ -170,37 +237,55 @@ fun ReviewCard(
 
       Spacer(modifier = Modifier.height(10.dp))
 
-      // Bottom Row: Date + Helpful counter
+      // Bottom Row: Date + Real Helpful Count + Helpful Vote Button
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Text(
-          text = dateStr,
-          fontFamily = SpaceGrotesk,
-          fontSize = 11.sp,
-          color = colors.onSurfaceVariant.copy(alpha = 0.7f)
-        )
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = dateStr,
+            fontFamily = SpaceGrotesk,
+            fontSize = 11.sp,
+            color = colors.onSurfaceVariant.copy(alpha = 0.7f)
+          )
+          Text(
+            text = helpfulSummary,
+            fontFamily = SpaceGrotesk,
+            fontSize = 11.sp,
+            color = if (review.helpfulCount > 0) CyberCyan else colors.onSurfaceVariant.copy(alpha = 0.8f)
+          )
+        }
 
         Row(
           modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (isDark) Color(0x22132D4A) else colors.surfaceVariant)
-            .clickable(onClick = onHelpfulClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+              if (hasVotedHelpful) CyberCyan.copy(alpha = 0.22f)
+              else if (isDark) Color(0x22132D4A) else colors.surfaceVariant
+            )
+            .border(
+              1.dp,
+              if (hasVotedHelpful) CyberCyan.copy(alpha = 0.6f) else Color.Transparent,
+              RoundedCornerShape(10.dp)
+            )
+            .clickable(enabled = !hasVotedHelpful, onClick = onHelpfulClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .testTag("helpful_vote_btn_${review.id}"),
           verticalAlignment = Alignment.CenterVertically
         ) {
           Icon(
-            imageVector = Icons.Default.ThumbUp,
+            imageVector = if (hasVotedHelpful) Icons.Default.ThumbUp else Icons.Default.ThumbUpOffAlt,
             contentDescription = "Helpful",
             tint = CyberCyan,
-            modifier = Modifier.size(12.dp)
+            modifier = Modifier.size(14.dp)
           )
-          Spacer(modifier = Modifier.width(4.dp))
+          Spacer(modifier = Modifier.width(5.dp))
           Text(
-            text = "Helpful (${review.helpfulCount})",
+            text = if (hasVotedHelpful) "Helpful (${review.helpfulCount})" else "Helpful • ${review.helpfulCount}",
             fontFamily = SpaceGrotesk,
+            fontWeight = if (hasVotedHelpful) FontWeight.Bold else FontWeight.SemiBold,
             fontSize = 11.sp,
             color = CyberCyan
           )
@@ -326,6 +411,7 @@ fun WriteReviewDialog(
   val lifecycleScope = LocalLifecycleOwner.current.lifecycleScope
   val credentialManager = remember(context) { CredentialManager.create(context) }
 
+  val isGoogleSignedIn = GoogleAuthHelper.isGoogleMember(currentUser)
   var domain by remember { mutableStateOf(initialDomain) }
   var rating by remember { mutableIntStateOf(5) }
   var verdict by remember { mutableStateOf("SAFE") }
@@ -353,43 +439,48 @@ fun WriteReviewDialog(
         verticalArrangement = Arrangement.spacedBy(10.dp)
       ) {
         Text(
-          text = "Contribute to the crowd-sourced ScamShield Firebase reputation database so safe websites are verified and scams are flagged.",
+          text = "Share your rating and experience with the ScamShield Firebase community. Posting is restricted to signed-in Google members.",
           fontFamily = SpaceGrotesk,
           fontSize = 12.sp,
           color = colors.onSurfaceVariant
         )
 
-        if (currentUser == null) {
+        if (!isGoogleSignedIn) {
           Row(
             modifier = Modifier
               .fillMaxWidth()
               .clip(RoundedCornerShape(12.dp))
               .background(StatusSuspicious.copy(alpha = 0.12f))
-              .border(1.dp, StatusSuspicious.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+              .border(1.dp, StatusSuspicious.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
               .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
           ) {
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = "Sign in to sync with Firebase",
-                fontFamily = SpaceGrotesk,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                color = StatusSuspicious
-              )
-              Text(
-                text = "Without Google Sign-In, reviews stay cached locally until you sign in.",
-                fontFamily = SpaceGrotesk,
-                fontSize = 10.sp,
-                color = colors.onSurfaceVariant
-              )
+            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+              Icon(Icons.Default.Lock, contentDescription = null, tint = StatusSuspicious, modifier = Modifier.size(16.dp))
+              Spacer(modifier = Modifier.width(8.dp))
+              Column {
+                Text(
+                  text = "Google Sign-In Required to Post",
+                  fontFamily = SpaceGrotesk,
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 11.sp,
+                  color = StatusSuspicious
+                )
+                Text(
+                  text = "Anonymous guests can mark reviews helpful. Sign in with Google to post or delete reviews.",
+                  fontFamily = SpaceGrotesk,
+                  fontSize = 10.sp,
+                  color = colors.onSurfaceVariant
+                )
+              }
             }
             Spacer(modifier = Modifier.width(8.dp))
             OutlinedButton(
               enabled = !isSigningIn,
               onClick = {
                 isSigningIn = true
+                errorMessage = null
                 GoogleAuthHelper.onGoogleSignInClicked(
                   context = context,
                   credentialManager = credentialManager,
@@ -397,7 +488,7 @@ fun WriteReviewDialog(
                   onAuthSuccess = {
                     isSigningIn = false
                     onAuthStateChanged()
-                    Toast.makeText(context.applicationContext, "Signed in! Reviews will sync to Firebase.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context.applicationContext, "Signed in with Google! You can now post reviews.", Toast.LENGTH_SHORT).show()
                   },
                   onAuthError = { err ->
                     isSigningIn = false
@@ -409,7 +500,8 @@ fun WriteReviewDialog(
                 )
               },
               shape = RoundedCornerShape(8.dp),
-              contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+              contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+              modifier = Modifier.testTag("dialog_google_signin_btn")
             ) {
               Text(
                 text = if (isSigningIn) "..." else "Sign in",
@@ -432,7 +524,7 @@ fun WriteReviewDialog(
             Icon(Icons.Default.CloudDone, contentDescription = null, tint = StatusSafe, modifier = Modifier.size(14.dp))
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-              text = "Syncing to Firebase as ${currentUser.email ?: currentUser.displayName ?: "Signed-in User"}",
+              text = "Posting as ${currentUser?.email ?: currentUser?.displayName ?: "Signed-in Member"}",
               fontFamily = SpaceGrotesk,
               fontSize = 11.sp,
               color = StatusSafe
@@ -449,21 +541,53 @@ fun WriteReviewDialog(
           modifier = Modifier.fillMaxWidth().testTag("review_domain_input")
         )
 
-        // Star rating picker
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween
+        // Prominent Interactive Star Rating Picker
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.surfaceVariant.copy(alpha = 0.45f))
+            .border(1.dp, colors.outline.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
-          Text("Rating:", fontFamily = SpaceGrotesk, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-          Row {
+          val ratingMeaning = when (rating) {
+            5 -> "5/5 • Fully Trusted"
+            4 -> "4/5 • Mostly Safe"
+            3 -> "3/5 • Mixed / Caution"
+            2 -> "2/5 • Suspicious"
+            else -> "1/5 • Confirmed Scam"
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text("Star Rating", fontFamily = SpaceGrotesk, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(
+              text = ratingMeaning,
+              fontFamily = JetBrainsMono,
+              fontSize = 11.sp,
+              fontWeight = FontWeight.Bold,
+              color = Color(0xFFFBBF24)
+            )
+          }
+          Spacer(modifier = Modifier.height(6.dp))
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+          ) {
             for (i in 1..5) {
-              IconButton(onClick = { rating = i }, modifier = Modifier.size(32.dp)) {
+              IconButton(
+                onClick = { rating = i },
+                modifier = Modifier
+                  .size(48.dp)
+                  .testTag("review_star_$i")
+              ) {
                 Icon(
                   imageVector = if (i <= rating) Icons.Default.Star else Icons.Default.StarBorder,
-                  contentDescription = "$i stars",
-                  tint = if (i <= rating) Color(0xFFFBBF24) else colors.onSurfaceVariant.copy(alpha = 0.4f),
-                  modifier = Modifier.size(22.dp)
+                  contentDescription = "Rate $i out of 5 stars",
+                  tint = if (i <= rating) Color(0xFFFBBF24) else colors.onSurfaceVariant.copy(alpha = 0.45f),
+                  modifier = Modifier.size(30.dp)
                 )
               }
             }
@@ -522,7 +646,12 @@ fun WriteReviewDialog(
     },
     confirmButton = {
       Button(
+        enabled = isGoogleSignedIn,
         onClick = {
+          if (!isGoogleSignedIn) {
+            errorMessage = "Please sign in with Google above to publish a review."
+            return@Button
+          }
           if (domain.isBlank()) {
             errorMessage = "Please enter a domain or website URL"
             return@Button
@@ -537,7 +666,11 @@ fun WriteReviewDialog(
         colors = ButtonDefaults.buttonColors(containerColor = CyberCyan),
         modifier = Modifier.testTag("submit_review_dialog_btn")
       ) {
-        Text("Publish Review", color = Color.Black, fontWeight = FontWeight.Bold)
+        Text(
+          text = if (isGoogleSignedIn) "Publish Review" else "Sign in to Publish",
+          color = Color.Black,
+          fontWeight = FontWeight.Bold
+        )
       }
     },
     dismissButton = {

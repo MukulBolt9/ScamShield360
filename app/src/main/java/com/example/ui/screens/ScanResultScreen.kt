@@ -163,10 +163,10 @@ fun ScanResultScreen(
       onDismiss = { showWriteReviewDialog = false },
       onSubmit = { d, u, r, v, t, a ->
         onSubmitReview?.invoke(d, u, r, v, t, a)
-        val msg = if (currentUser != null) {
+        val msg = if (com.example.security.GoogleAuthHelper.isGoogleMember(currentUser)) {
           "Review published to Firebase community database!"
         } else {
-          "Saved locally — sign in with Google to sync to Firebase!"
+          "Sign in with Google to publish website reviews to Firebase."
         }
         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
       }
@@ -732,7 +732,8 @@ fun ScanResultScreen(
     item {
       AiFindingsCard(
         findings = result.aiFindings,
-        isDevMode = isDevMode
+        isDevMode = isDevMode,
+        threatLevel = result.threatLevel
       )
     }
 

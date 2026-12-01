@@ -54,6 +54,7 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
 
   val communityRepo: CommunityReviewsRepository = CommunityReviewsRepository(application)
   val isCloudSynced: StateFlow<Boolean> = communityRepo.isCloudSynced
+  val votedHelpfulIds: StateFlow<Set<String>> = communityRepo.votedHelpfulIds
 
   private val repository: ScamShieldRepository = ScamShieldRepository(
     dao = AppDatabase.getDatabase(application).threatReportDao(),
@@ -590,6 +591,24 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
   fun markReviewHelpful(id: String) {
     viewModelScope.launch {
       communityRepo.markReviewHelpful(id)
+    }
+  }
+
+  fun deleteReview(
+    id: String,
+    onSuccess: () -> Unit = {},
+    onError: (String) -> Unit = {}
+  ) {
+    viewModelScope.launch {
+      val res = communityRepo.deleteReview(id)
+      if (res.isSuccess) {
+        if (_domainSearchQuery.value.isNotBlank()) {
+          _activeDomainSummary.value = communityRepo.getDomainTrustSummary(_domainSearchQuery.value)
+        }
+        onSuccess()
+      } else {
+        onError(res.exceptionOrNull()?.message ?: "Failed to delete review")
+      }
     }
   }
 }

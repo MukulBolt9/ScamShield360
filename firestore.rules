@@ -6,8 +6,12 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid != "";
     }
 
+    function isSignedInMember() {
+      return isAuthenticated() && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
     function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
+      return isSignedInMember() && request.auth.uid == userId;
     }
 
     function isValidTimestamp(val) {
@@ -39,7 +43,7 @@ service cloud.firestore {
     match /website_reviews/{reviewId} {
       allow read: if isAuthenticated();
 
-      allow create: if isAuthenticated()
+      allow create: if isSignedInMember()
         && request.resource.data.userId == request.auth.uid
         && isValidWebsiteReview(request.resource.data);
 
@@ -57,7 +61,7 @@ service cloud.firestore {
     match /app_feedback/{feedbackId} {
       allow read: if isAuthenticated();
 
-      allow create: if isAuthenticated()
+      allow create: if isSignedInMember()
         && request.resource.data.userId == request.auth.uid
         && isValidAppFeedback(request.resource.data);
 

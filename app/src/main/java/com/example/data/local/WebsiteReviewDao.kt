@@ -29,6 +29,18 @@ interface WebsiteReviewDao {
   @Query("UPDATE website_reviews SET helpfulCount = helpfulCount + 1 WHERE id = :id")
   suspend fun incrementHelpful(id: String)
 
+  @Query("UPDATE website_reviews SET helpfulCount = 0 WHERE id LIKE 'seed_%'")
+  suspend fun resetSeedHelpfulCounts()
+
+  @Query("DELETE FROM website_reviews WHERE id = :id")
+  suspend fun deleteReviewById(id: String)
+
+  @Query("DELETE FROM website_reviews WHERE id NOT LIKE 'seed_%' AND userId != 'local_pending' AND id NOT IN (:activeIds)")
+  suspend fun deleteRemovedCloudReviews(activeIds: List<String>)
+
+  @Query("DELETE FROM website_reviews WHERE id NOT LIKE 'seed_%' AND userId != 'local_pending'")
+  suspend fun deleteAllSyncedCloudReviews()
+
   @Query("SELECT COUNT(*) FROM website_reviews")
   suspend fun getCount(): Int
 }

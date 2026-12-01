@@ -233,7 +233,29 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `onboarding screen and main app compose without runtime NoSuchMethodError`() {
+  fun `deceptive embedded bank-in domains like xyz dot bank dot in dot com are flagged critical while real bank dot in passes`() {
+    val spoofed = TyposquattingDetector.analyzeDomain("https://xyz.bank.in.com")
+    assertTrue("Expected high risk score for xyz.bank.in.com, got ${spoofed.riskScore}", spoofed.riskScore >= 75)
+    assertTrue(!TyposquattingDetector.isTopLegitimateDomain("xyz.bank.in.com"))
+
+    val legitimateBank = TyposquattingDetector.analyzeDomain("https://sbi.bank.in")
+    assertEquals(0, legitimateBank.riskScore)
+  }
+
+  @Test
+  fun `safe analysis engine never fabricates disposable vps asn info on legitimate domains`() = kotlinx.coroutines.test.runTest {
+    val result = com.example.data.analyzer.SafeAnalysisEngine.analyze(
+      inputMessage = "",
+      inputUrl = "https://google.com",
+      isPrivacyMode = true
+    )
+    assertEquals(ThreatLevel.SAFE, result.threatLevel)
+    assertTrue(result.infrastructurePath.none { it.details.contains("Disposable VPS", ignoreCase = true) })
+    assertTrue(result.predictedAttackPath.none { it.stage == "Theft" })
+  }
+
+  @Test
+  fun `onboarding screen has license checkbox and get started on starting page and main app composes cleanly`() {
     val app = ApplicationProvider.getApplicationContext<android.app.Application>()
     app.getSharedPreferences("scamshield_user_prefs", Context.MODE_PRIVATE).edit().clear().commit()
     val vm = com.example.ui.ScamShieldViewModel(app)
@@ -245,14 +267,18 @@ class ExampleRobolectricTest {
     }
 
     composeTestRule.onNodeWithTag("onboarding_screen").assertExists()
-    composeTestRule.onNodeWithTag("onboarding_next_button").assertExists()
-    composeTestRule.onNodeWithTag("onboarding_next_button").performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("onboarding_next_button").performClick()
-    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("onboarding_terms_checkbox").assertExists()
     composeTestRule.onNodeWithTag("onboarding_get_started_button").assertExists()
 
-    vm.completeOnboarding()
+    // Tapping Get Started before agreeing keeps user on onboarding
+    composeTestRule.onNodeWithTag("onboarding_get_started_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("onboarding_screen").assertExists()
+
+    // Agree to License & Terms on starting page, then Get Started enters home dashboard
+    composeTestRule.onNodeWithTag("onboarding_terms_checkbox").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("onboarding_get_started_button").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("home_dashboard_screen").assertExists()
 
@@ -269,6 +295,9 @@ class ExampleRobolectricTest {
     composeTestRule.onNodeWithTag("firebase_reviews_sync_card").assertExists()
     composeTestRule.onNodeWithTag("add_review_button").performClick()
     composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("review_star_1").assertExists()
+    composeTestRule.onNodeWithTag("review_star_5").assertExists()
+    composeTestRule.onNodeWithTag("dialog_google_signin_btn").assertExists()
     composeTestRule.onNodeWithTag("submit_review_dialog_btn").assertExists()
   }
 }

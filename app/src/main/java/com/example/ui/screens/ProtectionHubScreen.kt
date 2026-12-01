@@ -112,6 +112,7 @@ fun ProtectionHubScreen(
   quizQuestions: List<QuizQuestion>,
   userQuizAnswers: Map<Int, Int>,
   communityReviews: List<FirestoreWebsiteReview> = emptyList(),
+  votedHelpfulIds: Set<String> = emptySet(),
   domainSearchQuery: String = "",
   activeDomainSummary: DomainTrustSummary? = null,
   currentUser: FirebaseUser? = null,
@@ -121,6 +122,7 @@ fun ProtectionHubScreen(
   onSubmitWebsiteReview: (domain: String, url: String, rating: Int, verdict: String, reviewText: String, authorName: String) -> Unit = { _, _, _, _, _, _ -> },
   onSubmitAppFeedback: (rating: Int, feedbackText: String, authorName: String) -> Unit = { _, _, _ -> },
   onMarkReviewHelpful: (String) -> Unit = {},
+  onDeleteReview: (String) -> Unit = {},
   onToggleBackgroundGuardian: () -> Unit,
   onToggleSamsungNowbar: () -> Unit,
   onOpenPromotionSettings: () -> Unit,
@@ -294,6 +296,7 @@ fun ProtectionHubScreen(
 
       2 -> CommunityReviewsTabContent(
         reviews = communityReviews,
+        votedHelpfulIds = votedHelpfulIds,
         searchQuery = domainSearchQuery,
         domainSummary = activeDomainSummary,
         currentUser = currentUser,
@@ -302,7 +305,8 @@ fun ProtectionHubScreen(
         onUpdateSearch = onUpdateDomainSearch,
         onSubmitReview = onSubmitWebsiteReview,
         onSubmitFeedback = onSubmitAppFeedback,
-        onMarkHelpful = onMarkReviewHelpful
+        onMarkHelpful = onMarkReviewHelpful,
+        onDeleteReview = onDeleteReview
       )
 
       3 -> ScamAcademyScreen(
@@ -649,6 +653,7 @@ private fun ShieldToggleCard(
 @Composable
 private fun CommunityReviewsTabContent(
   reviews: List<FirestoreWebsiteReview>,
+  votedHelpfulIds: Set<String>,
   searchQuery: String,
   domainSummary: DomainTrustSummary?,
   currentUser: FirebaseUser?,
@@ -657,13 +662,15 @@ private fun CommunityReviewsTabContent(
   onUpdateSearch: (String) -> Unit,
   onSubmitReview: (String, String, Int, String, String, String) -> Unit,
   onSubmitFeedback: (Int, String, String) -> Unit,
-  onMarkHelpful: (String) -> Unit
+  onMarkHelpful: (String) -> Unit,
+  onDeleteReview: (String) -> Unit
 ) {
   val context = LocalContext.current
   val colors = MaterialTheme.colorScheme
   val isDark = colors.background.red < 0.5f
   val lifecycleScope = LocalLifecycleOwner.current.lifecycleScope
   val credentialManager = remember(context) { CredentialManager.create(context) }
+  val isGoogleMember = GoogleAuthHelper.isGoogleMember(currentUser)
 
   var showWriteReviewDialog by remember { mutableStateOf(false) }
   var showFeedbackDialog by remember { mutableStateOf(false) }
@@ -696,12 +703,7 @@ private fun CommunityReviewsTabContent(
       onDismiss = { showWriteReviewDialog = false },
       onSubmit = { d, u, r, v, t, a ->
         onSubmitReview(d, u, r, v, t, a)
-        val toastMsg = if (currentUser != null) {
-          "Review published to Firebase community database!"
-        } else {
-          "Review saved locally — sign in with Google to sync to Firebase."
-        }
-        Toast.makeText(context, toastMsg, Toast.LENGTH_SHORT).show()
+        Toast.makeText(context.applicationContext, "Review published to Firebase community database!", Toast.LENGTH_SHORT).show()
       }
     )
   }
@@ -710,8 +712,12 @@ private fun CommunityReviewsTabContent(
     AppFeedbackDialog(
       onDismiss = { showFeedbackDialog = false },
       onSubmit = { r, t, a ->
-        onSubmitFeedback(r, t, a)
-        Toast.makeText(context, "Thank you! App feedback sent to ScamShield.", Toast.LENGTH_SHORT).show()
+        if (!isGoogleMember) {
+          Toast.makeText(context.applicationContext, "Please sign in with Google to submit feedback.", Toast.LENGTH_SHORT).show()
+        } else {
+          onSubmitFeedback(r, t, a)
+          Toast.makeText(context.applicationContext, "Thank you! App feedback sent to ScamShield.", Toast.LENGTH_SHORT).show()
+        }
       }
     )
   }
@@ -726,7 +732,7 @@ private fun CommunityReviewsTabContent(
     item {
       CyberGlassCard(
         cornerRadius = 16.dp,
-        glowAccent = if (currentUser != null) StatusSafe.copy(alpha = 0.35f) else StatusSuspicious.copy(alpha = 0.3f),
+        glowAccent = if (isGoogleMember) StatusSafe.copy(alpha = 0.35f) else StatusSuspicious.copy(alpha = 0.3f),
         contentPadding = 14.dp,
         modifier = Modifier.testTag("firebase_reviews_sync_card")
       ) {
@@ -737,18 +743,18 @@ private fun CommunityReviewsTabContent(
         ) {
           Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
             Icon(
-              imageVector = if (currentUser != null) Icons.Default.CloudDone else Icons.Default.CloudOff,
+              imageVector = if (isGoogleMember || isCloudSynced) Icons.Default.CloudDone else Icons.Default.CloudOff,
               contentDescription = null,
-              tint = if (currentUser != null) StatusSafe else StatusSuspicious,
+              tint = if (isGoogleMember) StatusSafe else if (isCloudSynced) CyberCyan else StatusSuspicious,
               modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
             Column {
               Text(
-                text = if (currentUser != null) {
-                  if (isCloudSynced) "Firebase Cloud Sync Active" else "Firebase Sync Connected"
-                } else {
-                  "Firebase Community Database"
+                text = when {
+                  isGoogleMember -> "Google Member • Posting Active"
+                  currentUser?.isAnonymous == true -> "Anonymous Guest • Likes Only"
+                  else -> "Firebase Community Database"
                 },
                 fontFamily = SpaceGrotesk,
                 fontWeight = FontWeight.Bold,
@@ -756,10 +762,10 @@ private fun CommunityReviewsTabContent(
                 color = colors.onSurface
               )
               Text(
-                text = if (currentUser != null) {
-                  currentUser.email ?: currentUser.displayName ?: "Authenticated with Google"
-                } else {
-                  "Sign in with Google to sync website reviews across devices"
+                text = when {
+                  isGoogleMember -> currentUser?.email ?: currentUser?.displayName ?: "Authenticated with Google"
+                  currentUser?.isAnonymous == true -> "You can vote helpful. Sign in with Google to post & delete."
+                  else -> "Sign in with Google to post or delete website reviews"
                 },
                 fontFamily = SpaceGrotesk,
                 fontSize = 11.sp,
@@ -770,7 +776,7 @@ private fun CommunityReviewsTabContent(
 
           Spacer(modifier = Modifier.width(8.dp))
 
-          if (currentUser == null) {
+          if (!isGoogleMember) {
             Button(
               enabled = !isSigningIn,
               onClick = {
@@ -782,7 +788,7 @@ private fun CommunityReviewsTabContent(
                   onAuthSuccess = {
                     isSigningIn = false
                     onAuthStateChanged()
-                    Toast.makeText(context.applicationContext, "Signed in! Syncing reviews with Firebase...", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context.applicationContext, "Signed in! You can now post & delete reviews.", Toast.LENGTH_SHORT).show()
                   },
                   onAuthError = { err ->
                     isSigningIn = false
@@ -816,6 +822,9 @@ private fun CommunityReviewsTabContent(
                   scope = lifecycleScope,
                   context = context,
                   onSignOutComplete = {
+                    GoogleAuthHelper.ensureAnonymousSessionAsync(lifecycleScope) {
+                      onAuthStateChanged()
+                    }
                     onAuthStateChanged()
                     Toast.makeText(context.applicationContext, "Signed out of Google", Toast.LENGTH_SHORT).show()
                   }
@@ -997,9 +1006,13 @@ private fun CommunityReviewsTabContent(
         key = { idx -> filteredReviews[idx].id.ifEmpty { "rev_$idx" } }
       ) { idx ->
         val rev = filteredReviews[idx]
+        val isPoster = isGoogleMember && currentUser?.uid == rev.userId
         ReviewCard(
           review = rev,
-          onHelpfulClick = { onMarkHelpful(rev.id) }
+          canDelete = isPoster,
+          hasVotedHelpful = votedHelpfulIds.contains(rev.id),
+          onHelpfulClick = { onMarkHelpful(rev.id) },
+          onDeleteClick = { onDeleteReview(rev.id) }
         )
       }
     }

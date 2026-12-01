@@ -135,6 +135,37 @@ object GoogleAuthHelper {
     }
   }
 
+  fun isGoogleMember(user: com.google.firebase.auth.FirebaseUser?): Boolean {
+    return user != null && !user.isAnonymous
+  }
+
+  suspend fun ensureAnonymousSession(): com.google.firebase.auth.FirebaseUser? {
+    return try {
+      val current = Firebase.auth.currentUser
+      if (current != null) return current
+      val result = Firebase.auth.signInAnonymously().await()
+      Log.i(TAG, "Anonymous guest session started for read/like access: ${result.user?.uid}")
+      result.user
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Log.w(TAG, "Anonymous sign-in unavailable: ${e.message}")
+      null
+    }
+  }
+
+  fun ensureAnonymousSessionAsync(
+    scope: CoroutineScope,
+    onSessionReady: () -> Unit = {}
+  ) {
+    scope.launch {
+      val user = ensureAnonymousSession()
+      if (user != null) {
+        onSessionReady()
+      }
+    }
+  }
+
   fun signOut(
     credentialManager: CredentialManager,
     scope: CoroutineScope,

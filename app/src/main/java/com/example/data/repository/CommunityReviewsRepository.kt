@@ -48,6 +48,12 @@ class CommunityReviewsRepository(private val context: Context) {
     }
   }
 
+  private val helpfulPrefs = context.getSharedPreferences("scamshield_helpful_votes", Context.MODE_PRIVATE)
+  private val _votedHelpfulIds = MutableStateFlow<Set<String>>(
+    helpfulPrefs.getStringSet("voted_ids", emptySet())?.toSet() ?: emptySet()
+  )
+  val votedHelpfulIds = _votedHelpfulIds.asStateFlow()
+
   private val _cloudReviews = MutableStateFlow<List<FirestoreWebsiteReview>>(emptyList())
   val cloudReviews = _cloudReviews.asStateFlow()
 
@@ -55,9 +61,12 @@ class CommunityReviewsRepository(private val context: Context) {
   val isCloudSynced = _isCloudSynced.asStateFlow()
 
   private val authListener = FirebaseAuth.AuthStateListener { auth ->
-    if (auth.currentUser != null) {
+    val user = auth.currentUser
+    if (user != null) {
       scope.launch {
-        syncPendingLocalReviewsToCloud()
+        if (!user.isAnonymous) {
+          syncPendingLocalReviewsToCloud()
+        }
         listenToCloudReviews()
       }
     } else {
@@ -153,6 +162,10 @@ class CommunityReviewsRepository(private val context: Context) {
     authorName: String
   ): Result<Boolean> = withContext(Dispatchers.IO) {
     try {
+      val authUser = safeCurrentUser()
+      if (authUser == null || authUser.isAnonymous) {
+        return@withContext Result.failure(IllegalStateException("Google Sign-In is required to post a review."))
+      }
       val cleanDomain = domain.trim().lowercase()
         .removePrefix("https://").removePrefix("http://")
         .substringBefore('/').removePrefix("www.")
@@ -161,9 +174,7 @@ class CommunityReviewsRepository(private val context: Context) {
       require(trimmedText.isNotEmpty() && trimmedText.length <= 2000) { "Review text must be 1..2000 characters" }
 
       val reviewId = UUID.randomUUID().toString()
-      val authUser = safeCurrentUser()
-      val currentUid = authUser?.uid ?: "local_pending"
-      val displayName = authorName.ifBlank { authUser?.displayName ?: "CyberGuardian Member" }.take(100)
+      val displayName = authorName.ifBlank { authUser.displayName ?: "Verified Google Member" }.take(100)
       val normalizedVerdict = verdict.uppercase().takeIf { it in listOf("SAFE", "SUSPICIOUS", "SCAM", "PHISHING") } ?: "SUSPICIOUS"
       val clampedRating = rating.coerceIn(1, 5)
       val cleanUrl = url.ifBlank { "https://$cleanDomain" }.take(1000)
@@ -176,7 +187,7 @@ class CommunityReviewsRepository(private val context: Context) {
         verdict = normalizedVerdict,
         reviewText = trimmedText,
         authorName = displayName,
-        userId = currentUid,
+        userId = authUser.uid,
         helpfulCount = 0,
         timestamp = System.currentTimeMillis()
       )
@@ -184,7 +195,7 @@ class CommunityReviewsRepository(private val context: Context) {
 
       var syncedToFirebase = false
       val db = firestore
-      if (authUser != null && db != null) {
+      if (db != null) {
         try {
           val payload = hashMapOf(
             "domain" to cleanDomain,
@@ -222,14 +233,17 @@ class CommunityReviewsRepository(private val context: Context) {
   ): Result<Boolean> = withContext(Dispatchers.IO) {
     try {
       val authUser = safeCurrentUser()
+      if (authUser == null || authUser.isAnonymous) {
+        return@withContext Result.failure(IllegalStateException("Google Sign-In is required to submit app feedback."))
+      }
       val feedbackId = UUID.randomUUID().toString()
-      val name = authorName.ifBlank { authUser?.displayName ?: "ScamShield User" }.take(100)
+      val name = authorName.ifBlank { authUser.displayName ?: "ScamShield User" }.take(100)
       val trimmedFeedback = feedbackText.trim()
       require(trimmedFeedback.isNotEmpty() && trimmedFeedback.length <= 2000) { "Feedback must be 1..2000 characters" }
 
       var syncedToFirebase = false
       val db = firestore
-      if (authUser != null && db != null) {
+      if (db != null) {
         val payload = hashMapOf(
           "rating" to rating.coerceIn(1, 5),
           "feedbackText" to trimmedFeedback,
@@ -250,25 +264,54 @@ class CommunityReviewsRepository(private val context: Context) {
     }
   }
 
-  suspend fun markReviewHelpful(id: String) = withContext(Dispatchers.IO) {
-    dao.incrementHelpful(id)
-    val authUser = safeCurrentUser() ?: return@withContext
-    val db = firestore ?: return@withContext
+  suspend fun deleteReview(id: String): Result<Unit> = withContext(Dispatchers.IO) {
     try {
-      if (!id.startsWith("seed_")) {
-        db.collection("website_reviews").document(id)
-          .update("helpfulCount", FieldValue.increment(1))
-          .await()
+      val authUser = safeCurrentUser()
+      if (authUser == null || authUser.isAnonymous) {
+        return@withContext Result.failure(IllegalStateException("Google Sign-In is required to delete your review."))
       }
+      val db = firestore
+      if (db != null && !id.startsWith("seed_")) {
+        db.collection("website_reviews").document(id).delete().await()
+      }
+      dao.deleteReviewById(id)
+      Result.success(Unit)
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {
-      Log.w(TAG, "Cloud helpful update skipped for $id (${authUser.uid}): ${e.message}")
+      Log.e(TAG, "Failed to delete review $id", e)
+      Result.failure(e)
     }
+  }
+
+  suspend fun markReviewHelpful(id: String): Result<Boolean> = withContext(Dispatchers.IO) {
+    if (_votedHelpfulIds.value.contains(id)) {
+      return@withContext Result.success(false)
+    }
+    val updatedVotes = _votedHelpfulIds.value + id
+    _votedHelpfulIds.value = updatedVotes
+    helpfulPrefs.edit().putStringSet("voted_ids", updatedVotes).apply()
+
+    dao.incrementHelpful(id)
+    val authUser = safeCurrentUser() ?: com.example.security.GoogleAuthHelper.ensureAnonymousSession()
+    val db = firestore
+    if (authUser != null && db != null && !id.startsWith("seed_")) {
+      try {
+        db.collection("website_reviews").document(id)
+          .update("helpfulCount", FieldValue.increment(1))
+          .await()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Log.w(TAG, "Cloud helpful update skipped for $id (${authUser.uid}): ${e.message}")
+      }
+    }
+    Result.success(true)
   }
 
   suspend fun syncPendingLocalReviewsToCloud() = withContext(Dispatchers.IO) {
     val authUser = safeCurrentUser() ?: return@withContext
+    if (authUser.isAnonymous) return@withContext
     val db = firestore ?: return@withContext
     try {
       val pending = dao.getAllReviewsDirect().filter { it.userId == "local_pending" }
@@ -345,6 +388,9 @@ class CommunityReviewsRepository(private val context: Context) {
             }
             if (entities.isNotEmpty()) {
               dao.insertAll(entities)
+              dao.deleteRemovedCloudReviews(entities.map { it.id })
+            } else {
+              dao.deleteAllSyncedCloudReviews()
             }
           }
         }
@@ -352,6 +398,12 @@ class CommunityReviewsRepository(private val context: Context) {
   }
 
   private suspend fun seedInitialReviewsIfNeeded() {
+    if (!helpfulPrefs.getBoolean("real_helpful_counts_v1", false)) {
+      if (dao.getCount() > 0) {
+        dao.resetSeedHelpfulCounts()
+      }
+      helpfulPrefs.edit().putBoolean("real_helpful_counts_v1", true).apply()
+    }
     if (dao.getCount() > 0) return
 
     val seeds = listOf(
@@ -364,7 +416,7 @@ class CommunityReviewsRepository(private val context: Context) {
         reviewText = "Official Google Search and services. Zero threat detected, SSL transport cryptographically verified.",
         authorName = "CyberSec Guard #1",
         userId = "system_verified",
-        helpfulCount = 142,
+        helpfulCount = 0,
         timestamp = System.currentTimeMillis() - 86400000L * 5
       ),
       WebsiteReviewEntity(
@@ -376,7 +428,7 @@ class CommunityReviewsRepository(private val context: Context) {
         reviewText = "Authentic Google Webmail interface. Fully verified official infrastructure.",
         authorName = "NetDefender Pro",
         userId = "system_verified",
-        helpfulCount = 98,
+        helpfulCount = 0,
         timestamp = System.currentTimeMillis() - 86400000L * 4
       ),
       WebsiteReviewEntity(
@@ -388,7 +440,7 @@ class CommunityReviewsRepository(private val context: Context) {
         reviewText = "Official State Bank of India portal. Legitimate corporate banking website with authorized RBI credentials.",
         authorName = "BankingWatch India",
         userId = "system_verified",
-        helpfulCount = 175,
+        helpfulCount = 0,
         timestamp = System.currentTimeMillis() - 86400000L * 3
       ),
       WebsiteReviewEntity(
@@ -400,7 +452,7 @@ class CommunityReviewsRepository(private val context: Context) {
         reviewText = "Official Amazon e-commerce platform. Cryptographic SSL certs match Amazon Technologies Inc.",
         authorName = "ShopGuard",
         userId = "system_verified",
-        helpfulCount = 64,
+        helpfulCount = 0,
         timestamp = System.currentTimeMillis() - 86400000L * 2
       ),
       WebsiteReviewEntity(
@@ -412,7 +464,7 @@ class CommunityReviewsRepository(private val context: Context) {
         reviewText = "🚨 CRITICAL SCAM! Sends fake SMS saying SBI account is suspended and prompts for pan card and netbanking password! Steals OTP!",
         authorName = "Mukul S. (Victim Alert)",
         userId = "system_verified",
-        helpfulCount = 210,
+        helpfulCount = 0,
         timestamp = System.currentTimeMillis() - 86400000L * 1
       ),
       WebsiteReviewEntity(
@@ -424,7 +476,7 @@ class CommunityReviewsRepository(private val context: Context) {
         reviewText = "Fake postal delivery smishing site demanding a $1.99 redelivery fee with your credit card. Unregistered disposable host.",
         authorName = "PostalInspector",
         userId = "system_verified",
-        helpfulCount = 89,
+        helpfulCount = 0,
         timestamp = System.currentTimeMillis() - 3600000L * 12
       )
     )

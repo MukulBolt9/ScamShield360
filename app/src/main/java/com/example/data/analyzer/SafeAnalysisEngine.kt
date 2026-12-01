@@ -455,8 +455,50 @@ object SafeAnalysisEngine {
     val reachable: Boolean,
     val notes: String,
     val pageTitle: String = "",
-    val domSnippet: String = ""
+    val domSnippet: String = "",
+    val httpStatusCode: Int? = null,
+    val asnOrg: String? = null,
+    val asnCountry: String? = null
   )
+
+  private fun isSameRootHost(hostA: String, hostB: String): Boolean {
+    val a = hostA.lowercase().removePrefix("www.")
+    val b = hostB.lowercase().removePrefix("www.")
+    if (a.isBlank() || b.isBlank()) return false
+    return a == b || a.endsWith(".$b") || b.endsWith(".$a")
+  }
+
+  private fun lookupIpOrgViaRdap(ip: String): Pair<String?, String?> {
+    return try {
+      val rdapClient = okHttpClient.newBuilder()
+        .connectTimeout(1200, TimeUnit.MILLISECONDS)
+        .readTimeout(1500, TimeUnit.MILLISECONDS)
+        .callTimeout(1800, TimeUnit.MILLISECONDS)
+        .build()
+      val req = Request.Builder()
+        .url("https://rdap.org/ip/$ip")
+        .header("Accept", "application/rdap+json, application/json")
+        .get()
+        .build()
+      rdapClient.newCall(req).execute().use { resp ->
+        if (!resp.isSuccessful) return Pair(null, null)
+        val body = resp.body?.string() ?: return Pair(null, null)
+        val json = org.json.JSONObject(body)
+        val name = json.optString("name", "").trim().ifBlank { null }
+        val handle = json.optString("handle", "").trim().ifBlank { null }
+        val country = json.optString("country", "").trim().ifBlank { null }
+        val label = when {
+          name != null && handle != null && !name.equals(handle, ignoreCase = true) -> "$name ($handle)"
+          name != null -> name
+          handle != null -> handle
+          else -> null
+        }
+        Pair(label, country)
+      }
+    } catch (_: Exception) {
+      Pair(null, null)
+    }
+  }
 
   private fun safeNetworkProbe(startUrl: String): ProbeResult {
     var currentUrl = if (!startUrl.startsWith("http://", ignoreCase = true) && !startUrl.startsWith("https://", ignoreCase = true)) {
@@ -465,7 +507,7 @@ object SafeAnalysisEngine {
       startUrl
     }
 
-    val hops = mutableListOf<RedirectHop>()
+    val crossDomainHops = mutableListOf<RedirectHop>()
     var hopsCount = 0
     var resolvedIp: String? = null
     var serverHeader: String? = null
@@ -475,6 +517,9 @@ object SafeAnalysisEngine {
     var notes = ""
     var extractedTitle = ""
     var extractedDomSnippet = ""
+    var finalStatusCode: Int? = null
+    var asnOrg: String? = null
+    var asnCountry: String? = null
 
     try {
       val uri = URI(currentUrl)
@@ -490,7 +535,13 @@ object SafeAnalysisEngine {
         }
       }
 
-      while (hopsCount < 3) {
+      if (resolvedIp != null) {
+        val (orgName, country) = lookupIpOrgViaRdap(resolvedIp)
+        asnOrg = orgName
+        asnCountry = country
+      }
+
+      while (hopsCount < 4) {
         val startTime = System.currentTimeMillis()
         val request = Request.Builder()
           .url(currentUrl)
@@ -503,21 +554,26 @@ object SafeAnalysisEngine {
         val latency = System.currentTimeMillis() - startTime
         reachable = true
         val code = response.code
+        finalStatusCode = code
         serverHeader = response.header("Server") ?: response.header("server")
 
         val location = response.header("Location")
         if (code in 300..399 && !location.isNullOrBlank()) {
           val nextUrl = resolveRedirectUrl(currentUrl, location)
-          hops.add(
-            RedirectHop(
-              hopNumber = hopsCount + 1,
-              fromUrl = currentUrl,
-              toUrl = nextUrl,
-              statusCode = code,
-              latencyMs = latency,
-              serverType = serverHeader
+          val fromHost = try { URI(currentUrl).host ?: "" } catch (_: Exception) { "" }
+          val toHost = try { URI(nextUrl).host ?: "" } catch (_: Exception) { "" }
+          if (!isSameRootHost(fromHost, toHost)) {
+            crossDomainHops.add(
+              RedirectHop(
+                hopNumber = crossDomainHops.size + 1,
+                fromUrl = currentUrl,
+                toUrl = nextUrl,
+                statusCode = code,
+                latencyMs = latency,
+                serverType = serverHeader
+              )
             )
-          )
+          }
           currentUrl = nextUrl
           hopsCount++
           response.close()
@@ -533,10 +589,13 @@ object SafeAnalysisEngine {
           }
           response.close()
 
-          detectedForms = bodySnippet.contains("<form", ignoreCase = true) ||
-              bodySnippet.contains("type=\"password\"", ignoreCase = true) ||
-              bodySnippet.contains("type='password'", ignoreCase = true) ||
-              bodySnippet.contains("login", ignoreCase = true)
+          val hasPasswordInput = bodySnippet.contains("type=\"password\"", ignoreCase = true) ||
+            bodySnippet.contains("type='password'", ignoreCase = true)
+          val hasSensitiveCardForm = bodySnippet.contains("<form", ignoreCase = true) &&
+            listOf("cvv", "cardnumber", "card_number", "netbanking", "mpin", "atm pin").any {
+              bodySnippet.contains(it, ignoreCase = true)
+            }
+          detectedForms = hasPasswordInput || hasSensitiveCardForm
 
           val titleMatch = Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
             .find(bodySnippet)
@@ -549,22 +608,22 @@ object SafeAnalysisEngine {
             .trim()
             .take(1500)
 
-          notes = "Probe concluded at HTTP $code. Server: ${serverHeader ?: "Hidden/Cloudflare"}. Form detection: $detectedForms"
+          notes = "HTTP $code • Server: ${serverHeader ?: "Standard Edge"} • Credential form: $detectedForms"
           break
         }
       }
     } catch (e: Exception) {
       Log.i(TAG, "Network probe ended: ${e.message}")
       val reason = if (!dnsResolved) {
-        "DNS resolution failed (NXDOMAIN / Server IP not found). Common indicator of disposable scam domains or inactive typosquats."
+        "DNS resolution failed (NXDOMAIN / Server IP not found)."
       } else {
-        "Host connection refused or reset (${e.javaClass.simpleName})."
+        "Connection check ended (${e.javaClass.simpleName})."
       }
-      notes = "Isolated probe observation: $reason"
+      notes = "Probe observation: $reason"
     }
 
     return ProbeResult(
-      redirectHops = hops,
+      redirectHops = crossDomainHops,
       finalUrl = currentUrl,
       serverHeader = serverHeader,
       detectedForms = detectedForms,
@@ -573,7 +632,10 @@ object SafeAnalysisEngine {
       reachable = reachable,
       notes = notes,
       pageTitle = extractedTitle,
-      domSnippet = extractedDomSnippet
+      domSnippet = extractedDomSnippet,
+      httpStatusCode = finalStatusCode,
+      asnOrg = asnOrg,
+      asnCountry = asnCountry
     )
   }
 
@@ -599,11 +661,11 @@ object SafeAnalysisEngine {
     val msgLower = message.lowercase()
     val urlLower = url.lowercase()
 
-    var msgRisk = 10
-    var linkRisk = 10
-    var webRisk = 10
-    var behaviorRisk = 10
-    var attackVector = "Unclassified Communication"
+    var msgRisk = 0
+    var linkRisk = 0
+    var webRisk = 0
+    var behaviorRisk = 0
+    var attackVector = if (url.isNotBlank()) "URL Inspection (${domainAnalysis?.domain ?: url})" else "Message Inspection"
 
     // --- Message Analysis ---
     val urgencyWords = listOf("urgent", "immediately", "24 hours", "suspended", "locked", "action required", "unauthorized", "fraud alert", "final notice", "arrest", "warrant", "expire", "restricted")
@@ -748,25 +810,76 @@ object SafeAnalysisEngine {
       webRisk += (probe.redirectHops.size * 25).coerceAtMost(60)
       findings.add(
         AiFinding(
-          title = "Multi-Hop Redirection Chain (${probe.redirectHops.size} Hops)",
-          description = "URL executes automatic redirect hops across intermediate domains to bypass perimeter email/SMS filters.",
+          title = "Cross-Domain Redirection Chain (${probe.redirectHops.size} Hops)",
+          description = "URL executes automatic redirects across separate external domains (${probe.redirectHops.joinToString(" -> ") { it.toUrl }}).",
           severity = FindingSeverity.HIGH,
           category = "Network"
         )
       )
     }
 
-    if (probe.detectedForms) {
+    if (threatDb.virusTotal.maliciousCount >= 2 || threatDb.phishTank.isListed || threatDb.urlhaus.isListed) {
+      webRisk = (webRisk + 75).coerceAtLeast(80)
+      linkRisk = (linkRisk + 65).coerceAtLeast(75)
+      behaviorRisk = (behaviorRisk + 50).coerceAtLeast(70)
+      if (attackVector.startsWith("URL Inspection")) {
+        attackVector = if (threatDb.urlhaus.isListed) "Malware / Threat Distribution" else "Blacklisted Phishing URL"
+      }
+      findings.add(
+        AiFinding(
+          title = "Multi-Engine Threat Feed Match",
+          description = "Flagged by real threat databases (VirusTotal: ${threatDb.virusTotal.summaryText}; ${threatDb.urlhaus.summaryText}).",
+          severity = FindingSeverity.CRITICAL,
+          category = "Threat Feed"
+        )
+      )
+    }
+
+    if (probe.detectedForms && (domainAnalysis?.riskScore ?: 0) > 0) {
       webRisk += 40
       behaviorRisk += 35
       findings.add(
         AiFinding(
           title = "Credential Collection Form Detected",
-          description = "Isolated inspection observed interactive login or payment input elements hosted on an unauthorized host.",
+          description = "Isolated inspection observed password or payment input fields hosted on an unverified/anomalous domain.",
           severity = FindingSeverity.CRITICAL,
           category = "Network"
         )
       )
+    } else if (probe.detectedForms && !TyposquattingDetector.isTopLegitimateDomain(cleanHost)) {
+      webRisk += 10
+      findings.add(
+        AiFinding(
+          title = "Login / Password Field Present",
+          description = "Page includes a standard sign-in form. Always verify the domain spelling before entering your credentials.",
+          severity = FindingSeverity.INFO,
+          category = "Network"
+        )
+      )
+    }
+
+    if (communitySummary != null && communitySummary.totalReviews >= 1) {
+      if (communitySummary.consensusVerdict == "SCAM_ALERT") {
+        behaviorRisk = (behaviorRisk + 55).coerceAtLeast(75)
+        linkRisk = (linkRisk + 45).coerceAtLeast(70)
+        findings.add(
+          AiFinding(
+            title = "Flagged by ScamShield Community",
+            description = "${communitySummary.totalReviews} community review(s) flagged $cleanHost as unsafe (${communitySummary.percentSafe}% safe).",
+            severity = FindingSeverity.HIGH,
+            category = "Community"
+          )
+        )
+      } else if (communitySummary.consensusVerdict == "VERIFIED_SAFE" && (domainAnalysis?.riskScore ?: 0) == 0 && !threatDb.isFlaggedByAny) {
+        findings.add(
+          AiFinding(
+            title = "Community Vetted Safe",
+            description = "${communitySummary.totalReviews} user review(s) verified $cleanHost as safe (${String.format(java.util.Locale.US, "%.1f", communitySummary.averageRating)}/5 stars).",
+            severity = FindingSeverity.INFO,
+            category = "Community"
+          )
+        )
+      }
     }
 
     // Check for verified legitimate official domains
@@ -1172,105 +1285,130 @@ object SafeAnalysisEngine {
     threatLevel: ThreatLevel
   ): List<InfrastructureNode> {
     val list = mutableListOf<InfrastructureNode>()
+    val domain = domainAnalysis?.domain ?: originalUrl
 
-    // 1. Origin Message Node
+    // 1. Scan Entry Vector Node
     list.add(
       InfrastructureNode(
         type = NodeType.ORIGIN_MESSAGE,
-        label = "INCOMING MESSAGE VECTOR",
-        details = if (message.length > 40) message.take(40) + "..." else message.ifBlank { "User Submitted Payload" },
-        riskLevel = if (threatLevel == ThreatLevel.DANGER) ThreatLevel.DANGER else ThreatLevel.SUSPICIOUS,
-        protocolOrStatus = "SMS / OTT Gateway"
+        label = if (message.isNotBlank()) "INCOMING MESSAGE VECTOR" else "SCAN ENTRY VECTOR",
+        details = if (message.length > 40) message.take(40) + "..." else message.ifBlank { "Direct URL Inspection ($domain)" },
+        riskLevel = if (threatLevel == ThreatLevel.DANGER) ThreatLevel.DANGER else if (message.isBlank()) ThreatLevel.SAFE else threatLevel,
+        protocolOrStatus = if (message.isNotBlank()) "Message Payload" else "Manual / Link Check"
       )
     )
 
     // 2. Original URL Node
     if (originalUrl.isNotBlank()) {
-      val domain = domainAnalysis?.domain ?: originalUrl
+      val urlRisk = when {
+        (domainAnalysis?.riskScore ?: 0) >= 35 -> ThreatLevel.DANGER
+        (domainAnalysis?.riskScore ?: 0) > 0 || !originalUrl.startsWith("https://", ignoreCase = true) -> ThreatLevel.SUSPICIOUS
+        else -> ThreatLevel.SAFE
+      }
       list.add(
         InfrastructureNode(
           type = NodeType.ORIGIN_URL,
-          label = "INITIAL TARGET LINK",
+          label = "TARGET DOMAIN",
           details = domain,
-          riskLevel = if (domainAnalysis != null && domainAnalysis.riskScore > 35) ThreatLevel.DANGER else ThreatLevel.SUSPICIOUS,
-          protocolOrStatus = if (originalUrl.startsWith("https://")) "HTTPS (TLS)" else "HTTP (Unencrypted)"
+          riskLevel = urlRisk,
+          protocolOrStatus = if (originalUrl.startsWith("https://", ignoreCase = true)) "HTTPS (TLS)" else "HTTP (Unencrypted)"
         )
       )
     }
 
-    // 3. DNS & Hosting Node
-    val ip = probe.resolvedIp ?: deriveSimulatedIp(originalUrl)
-    val asnInfo = deriveAsnInfo(domainAnalysis?.domain ?: originalUrl)
+    // 3. DNS & Hosting Node (Truthful IP & TLD only — never fabricated)
+    val tld = domain.substringAfterLast('.', "").uppercase().ifBlank { "NET" }
+    val dnsRisk = when {
+      !probe.dnsResolved && originalUrl.isNotBlank() -> ThreatLevel.DANGER
+      domainAnalysis?.hasSuspiciousTld == true || domainAnalysis?.isRawIp == true -> ThreatLevel.DANGER
+      threatLevel == ThreatLevel.SAFE -> ThreatLevel.SAFE
+      else -> ThreatLevel.SUSPICIOUS
+    }
     list.add(
       InfrastructureNode(
         type = NodeType.DNS_HOSTING,
         label = "DNS & HOSTING INFRASTRUCTURE",
-        details = "Resolved IP: $ip • Registrar: ${domainAnalysis?.domain?.substringAfterLast('.')?.uppercase() ?: "COM"}",
-        riskLevel = if (domainAnalysis?.hasSuspiciousTld == true || domainAnalysis?.isRawIp == true) ThreatLevel.DANGER else ThreatLevel.SUSPICIOUS,
-        ipAddress = ip,
-        countryOrRegion = asnInfo.country,
-        protocolOrStatus = "A-Record Resolved"
+        details = if (probe.dnsResolved && !probe.resolvedIp.isNullOrBlank()) {
+          "Resolved IP: ${probe.resolvedIp} • TLD: .$tld"
+        } else if (originalUrl.isBlank()) {
+          "No external URL queried"
+        } else {
+          "DNS Lookup Failed (NXDOMAIN) • TLD: .$tld"
+        },
+        riskLevel = dnsRisk,
+        ipAddress = probe.resolvedIp,
+        countryOrRegion = probe.asnCountry,
+        protocolOrStatus = if (probe.dnsResolved) "A-Record Resolved" else "Unresolved"
       )
     )
 
-    // 4. Network ASN Node
+    // 4. Real Network / RDAP ASN Node (only truthful observed org or honest fallback)
+    val networkDetail = when {
+      !probe.asnOrg.isNullOrBlank() && !probe.serverHeader.isNullOrBlank() ->
+        "${probe.asnOrg} • Server: ${probe.serverHeader}"
+      !probe.asnOrg.isNullOrBlank() ->
+        probe.asnOrg
+      !probe.serverHeader.isNullOrBlank() ->
+        "Edge Server: ${probe.serverHeader}"
+      probe.dnsResolved && !probe.resolvedIp.isNullOrBlank() ->
+        "Public IPv4 Route (${probe.resolvedIp})"
+      else ->
+        "No active network route resolved"
+    }
     list.add(
       InfrastructureNode(
         type = NodeType.NETWORK_ASN,
-        label = "AUTONOMOUS SYSTEM ROUTING",
-        details = asnInfo.asnName,
-        riskLevel = ThreatLevel.SUSPICIOUS,
-        countryOrRegion = asnInfo.country,
-        protocolOrStatus = "BGP Route Advertised"
+        label = "NETWORK & EDGE ROUTING",
+        details = networkDetail,
+        riskLevel = if (!probe.dnsResolved && originalUrl.isNotBlank()) ThreatLevel.DANGER else if (threatLevel == ThreatLevel.SAFE) ThreatLevel.SAFE else ThreatLevel.SUSPICIOUS,
+        countryOrRegion = probe.asnCountry,
+        protocolOrStatus = probe.httpStatusCode?.let { "HTTP $it" } ?: if (probe.dnsResolved) "Route Active" else "Offline / NXDOMAIN"
       )
     )
 
-    // 5. Redirect Hops (if any)
+    // 5. Redirect Hops (only actual cross-domain redirects observed)
     if (probe.redirectHops.isNotEmpty()) {
       probe.redirectHops.forEach { hop ->
         list.add(
           InfrastructureNode(
             type = NodeType.REDIRECT_HOP,
-            label = "HTTP REDIRECT #${hop.hopNumber}",
-            details = "${hop.statusCode} -> ${hop.toUrl.take(45)}...",
+            label = "CROSS-DOMAIN REDIRECT #${hop.hopNumber}",
+            details = "${hop.statusCode} -> ${hop.toUrl.take(45)}",
             riskLevel = ThreatLevel.DANGER,
             protocolOrStatus = "HTTP ${hop.statusCode}"
           )
         )
       }
-    } else if (threatLevel == ThreatLevel.DANGER) {
-      list.add(
-        InfrastructureNode(
-          type = NodeType.REDIRECT_HOP,
-          label = "OBSERVED REDIRECT CHAIN",
-          details = "302 Redirect to unverified tracking proxy",
-          riskLevel = ThreatLevel.DANGER,
-          protocolOrStatus = "HTTP 302 Found"
-        )
-      )
     }
 
     // 6. Final Destination Node
     val finalHost = if (probe.finalUrl.isNotBlank()) probe.finalUrl else originalUrl
+    val titleInfo = probe.pageTitle.takeIf { it.isNotBlank() }?.let { " • ${it.take(32)}" } ?: ""
     list.add(
       InfrastructureNode(
         type = NodeType.FINAL_DESTINATION,
-        label = "FINAL DESTINATION LANDING",
-        details = if (finalHost.length > 50) finalHost.take(50) + "..." else finalHost.ifBlank { "Remote Target Host" },
+        label = "FINAL DESTINATION",
+        details = ((if (finalHost.length > 42) finalHost.take(42) + "..." else finalHost.ifBlank { "Local Text Scan" }) + titleInfo),
         riskLevel = threatLevel,
-        protocolOrStatus = if (probe.detectedForms) "Form Input Rendered" else "HTML Render Complete"
+        protocolOrStatus = if (probe.reachable) {
+          probe.httpStatusCode?.let { "HTTP $it Live" } ?: "Reachable"
+        } else if (probe.dnsResolved) {
+          "DNS Valid"
+        } else {
+          "Unreachable"
+        }
       )
     )
 
-    // 7. Credential Trap Node (if high risk)
-    if (threatLevel == ThreatLevel.DANGER) {
+    // 7. Credential Trap Node (only if dangerous & form or spoof confirmed)
+    if (threatLevel == ThreatLevel.DANGER && (probe.detectedForms || domainAnalysis?.targetBrandImpersonated != null)) {
       list.add(
         InfrastructureNode(
           type = NodeType.CREDENTIAL_FORM,
-          label = "CREDENTIAL EXFILTRATION TRAP",
-          details = "POST /api/collect_credentials -> Remote Attacker Command & Control",
+          label = "CREDENTIAL EXFILTRATION RISK",
+          details = "High-risk phishing destination imitating trusted login/verification portal",
           riskLevel = ThreatLevel.DANGER,
-          protocolOrStatus = "EXFILTRATION RISK"
+          protocolOrStatus = "BLOCKED"
         )
       )
     }
@@ -1288,8 +1426,6 @@ object SafeAnalysisEngine {
     val evidenceMatrix: List<EvidenceItem>,
     val identityConsistency: IdentityConsistencyCheck?
   )
-
-  private data class AsnInfo(val asnName: String, val country: String)
 
   private fun buildDynamicSimulationSteps(
     message: String,
@@ -1625,27 +1761,5 @@ object SafeAnalysisEngine {
         stage = "Theft"
       )
     )
-  }
-
-  private fun deriveAsnInfo(host: String): AsnInfo {
-    val h = host.lowercase()
-    return when {
-      h.contains("chase.com") || h.contains("google.com") -> AsnInfo("Google LLC (AS15169)", "US")
-      h.contains("cloudflare") || h.contains(".xyz") -> AsnInfo("Cloudflare, Inc. (AS13335)", "US")
-      h.contains(".ru") -> AsnInfo("Rostelecom Networks (AS12389)", "RU")
-      h.contains(".cn") -> AsnInfo("China Telecom (AS4134)", "CN")
-      h.contains(".nl") -> AsnInfo("Serverius Holding B.V. (AS50673)", "NL")
-      h.contains("site") || h.contains("online") -> AsnInfo("Namecheap Hosting (AS22612)", "US")
-      else -> AsnInfo("DigitalOcean LLC / Disposable VPS (AS14061)", "US")
-    }
-  }
-
-  private fun deriveSimulatedIp(url: String): String {
-    val hash = kotlin.math.abs(url.hashCode())
-    val b1 = (hash % 150) + 40
-    val b2 = (hash / 100 % 200) + 10
-    val b3 = (hash / 1000 % 200) + 5
-    val b4 = (hash / 10000 % 250) + 1
-    return "$b1.$b2.$b3.$b4"
   }
 }
