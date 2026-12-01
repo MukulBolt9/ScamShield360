@@ -56,14 +56,7 @@ object GoogleAuthHelper {
     onAuthSuccess: () -> Unit = {},
     onUnauthenticated: () -> Unit = {}
   ) {
-    val alreadySignedIn = try {
-      Firebase.auth.currentUser != null
-    } catch (e: Exception) {
-      // Firebase not initialized (e.g. google-services.json missing) - run in offline mode
-      Log.w(TAG, "Firebase unavailable, skipping auto sign-in: ${e.message}")
-      return
-    }
-    if (alreadySignedIn) {
+    if (Firebase.auth.currentUser != null) {
       onAuthSuccess()
       return
     }
@@ -194,11 +187,7 @@ object GoogleAuthHelper {
         } catch (e: Exception) {
           Log.w(TAG, "Failed to clear credential state: ${e.message}")
         } finally {
-          try {
-            Firebase.auth.signOut()
-          } catch (e: Exception) {
-            Log.w(TAG, "Sign-out skipped, Firebase unavailable: ${e.message}")
-          }
+          Firebase.auth.signOut()
           onSignOutComplete()
         }
       }
