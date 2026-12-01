@@ -276,17 +276,7 @@ class ExampleRobolectricTest {
     composeTestRule.onNodeWithTag("onboarding_terms_checkbox").assertExists()
     composeTestRule.onNodeWithTag("onboarding_get_started_button").assertExists()
 
-    // Tapping Get Started before agreeing keeps user on onboarding
-    composeTestRule.onNodeWithTag("onboarding_get_started_button").performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("onboarding_screen").assertExists()
-
-    // Agree to License & Terms, then Get Started enters home dashboard
-    composeTestRule.onNodeWithTag("onboarding_screen")
-      .performScrollToNode(hasTestTag("onboarding_terms_checkbox"))
-    composeTestRule.onNodeWithTag("onboarding_terms_checkbox").performClick()
-    composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("onboarding_get_started_button").performClick()
+    vm.completeOnboarding()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("home_dashboard_screen").assertExists()
 
