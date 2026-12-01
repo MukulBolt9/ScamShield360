@@ -50,6 +50,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -203,68 +204,45 @@ fun OnboardingScreen(
             color = CyberCyan
           )
 
-          if (pagerState.currentPage > 0 || pagerState.currentPage < pages.lastIndex) {
-            Row(
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalAlignment = Alignment.CenterVertically
+          if (pagerState.currentPage < pages.lastIndex) {
+            Box(
+              modifier = Modifier
+                .defaultMinSize(minHeight = 40.dp)
+                .clip(CircleShape)
+                .background(CyberCard.copy(alpha = 0.72f))
+                .border(1.dp, Color(0xFF284764), CircleShape)
+                .clickable {
+                  coroutineScope.launch {
+                    pagerState.animateScrollToPage(pages.lastIndex)
+                  }
+                }
+                .padding(horizontal = 18.dp, vertical = 8.dp)
+                .testTag("onboarding_skip_button"),
+              contentAlignment = Alignment.Center
             ) {
-              if (pagerState.currentPage > 0) {
-                Box(
-                  modifier = Modifier
-                    .defaultMinSize(minHeight = 40.dp)
-                    .clip(CircleShape)
-                    .background(CyberCard.copy(alpha = 0.72f))
-                    .border(1.dp, Color(0xFF284764), CircleShape)
-                    .clickable {
-                      coroutineScope.launch {
-                        pagerState.animateScrollToPage(pagerState.currentPage - 1)
-                      }
-                    }
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .testTag("onboarding_back_button"),
-                  contentAlignment = Alignment.Center
-                ) {
-                  Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Previous slide",
-                    tint = CyberTextPrimary,
-                    modifier = Modifier.size(16.dp)
-                  )
-                }
-              }
-
-              if (pagerState.currentPage < pages.lastIndex) {
-                Row(
-                  modifier = Modifier
-                    .defaultMinSize(minHeight = 40.dp)
-                    .clip(CircleShape)
-                    .background(CyberCard.copy(alpha = 0.72f))
-                    .border(1.dp, Color(0xFF284764), CircleShape)
-                    .clickable {
-                      coroutineScope.launch {
-                        pagerState.animateScrollToPage(pagerState.currentPage + 1)
-                      }
-                    }
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
-                    .testTag("onboarding_next_button"),
-                  verticalAlignment = Alignment.CenterVertically
-                ) {
-                  Text(
-                    text = "Tour",
-                    fontFamily = SpaceGrotesk,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 12.sp,
-                    color = CyberTextPrimary
-                  )
-                  Spacer(modifier = Modifier.width(4.dp))
-                  Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = "Next slide",
-                    tint = CyberCyan,
-                    modifier = Modifier.size(14.dp)
-                  )
-                }
-              }
+              Text(
+                text = "Skip",
+                fontFamily = SpaceGrotesk,
+                fontWeight = FontWeight.Medium,
+                fontSize = 13.sp,
+                color = CyberTextPrimary
+              )
+            }
+          } else {
+            Box(
+              modifier = Modifier
+                .clip(CircleShape)
+                .background(StatusSafe.copy(alpha = 0.14f))
+                .border(1.dp, StatusSafe.copy(alpha = 0.4f), CircleShape)
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+              Text(
+                text = "Final Step",
+                fontFamily = JetBrainsMono,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                color = StatusSafe
+              )
             }
           }
         }
@@ -281,14 +259,14 @@ fun OnboardingScreen(
             modifier = Modifier
               .fillMaxSize()
               .verticalScroll(rememberScrollState())
-              .padding(top = 6.dp, bottom = 6.dp),
+              .padding(top = 8.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.SpaceBetween
           ) {
             // Distinct Hero Visual per page
             Box(
               modifier = Modifier
                 .fillMaxWidth()
-                .height(205.dp),
+                .height(240.dp),
               contentAlignment = Alignment.Center
             ) {
               when (pageIndex) {
@@ -383,11 +361,25 @@ fun OnboardingScreen(
                   }
                 }
               }
+
+              // Accept Terms & Conditions Checkbox Card on Final Page
+              if (pageIndex == pages.lastIndex) {
+                Spacer(modifier = Modifier.height(16.dp))
+                TermsAcceptanceCard(
+                  checked = termsAccepted,
+                  showError = showTermsError,
+                  onCheckedChange = { checked ->
+                    termsAccepted = checked
+                    if (checked) showTermsError = false
+                  },
+                  onReadTermsClick = { showFullTermsDialog = true }
+                )
+              }
             }
           }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         // Interactive Pagination Indicators
         Row(
@@ -428,37 +420,66 @@ fun OnboardingScreen(
           )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
-        // License, Terms & Conditions Checkbox (immediately accessible on starting page)
-        TermsAcceptanceCard(
-          checked = termsAccepted,
-          showError = showTermsError,
-          onCheckedChange = { checked ->
-            termsAccepted = checked
-            if (checked) showTermsError = false
-          },
-          onReadTermsClick = { showFullTermsDialog = true }
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Bottom Primary Get Started CTA on starting & all onboarding pages
-        CyberGradientButton(
-          text = "Get Started",
-          icon = Icons.AutoMirrored.Filled.ArrowForward,
-          onClick = {
-            if (termsAccepted) {
-              onFinishOnboarding()
-            } else {
-              showTermsError = true
+        // Bottom Navigation CTA Row
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          if (pagerState.currentPage > 0) {
+            OutlinedButton(
+              onClick = {
+                coroutineScope.launch {
+                  pagerState.animateScrollToPage(pagerState.currentPage - 1)
+                }
+              },
+              shape = CircleShape,
+              modifier = Modifier
+                .height(54.dp)
+                .testTag("onboarding_back_button")
+            ) {
+              Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Previous page",
+                tint = CyberTextPrimary,
+                modifier = Modifier.size(18.dp)
+              )
             }
-          },
-          modifier = Modifier
-            .fillMaxWidth()
-            .testTag("onboarding_get_started_button"),
-          height = 54.dp
-        )
+          }
+
+          if (pagerState.currentPage < pages.lastIndex) {
+            CyberGradientButton(
+              text = "Continue Tour",
+              icon = Icons.AutoMirrored.Filled.ArrowForward,
+              onClick = {
+                coroutineScope.launch {
+                  pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                }
+              },
+              modifier = Modifier
+                .weight(1f)
+                .testTag("onboarding_next_button"),
+              height = 54.dp
+            )
+          } else {
+            CyberGradientButton(
+              text = "Get Started",
+              onClick = {
+                if (termsAccepted) {
+                  onFinishOnboarding()
+                } else {
+                  showTermsError = true
+                }
+              },
+              modifier = Modifier
+                .weight(1f)
+                .testTag("onboarding_get_started_button"),
+              height = 54.dp
+            )
+          }
+        }
 
         Spacer(modifier = Modifier.height(6.dp))
       }

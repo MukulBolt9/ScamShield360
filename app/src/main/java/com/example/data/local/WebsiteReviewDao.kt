@@ -38,6 +38,9 @@ interface WebsiteReviewDao {
   @Query("DELETE FROM website_reviews WHERE id NOT LIKE 'seed_%' AND userId != 'local_pending' AND id NOT IN (:activeIds)")
   suspend fun deleteRemovedCloudReviews(activeIds: List<String>)
 
+  @Query("DELETE FROM website_reviews WHERE LOWER(domain) LIKE '%sbi123%' OR LOWER(reviewText) LIKE '%sbi123%'")
+  suspend fun deleteSbi123Reviews()
+
   @Query("DELETE FROM website_reviews WHERE id NOT LIKE 'seed_%' AND userId != 'local_pending'")
   suspend fun deleteAllSyncedCloudReviews()
 

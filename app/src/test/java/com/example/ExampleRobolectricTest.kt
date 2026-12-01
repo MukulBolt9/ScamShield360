@@ -267,6 +267,12 @@ class ExampleRobolectricTest {
     }
 
     composeTestRule.onNodeWithTag("onboarding_screen").assertExists()
+    composeTestRule.onNodeWithTag("onboarding_skip_button").assertExists()
+
+    // Click Skip to jump directly to final onboarding slide
+    composeTestRule.onNodeWithTag("onboarding_skip_button").performClick()
+    composeTestRule.waitForIdle()
+
     composeTestRule.onNodeWithTag("onboarding_terms_checkbox").assertExists()
     composeTestRule.onNodeWithTag("onboarding_get_started_button").assertExists()
 
@@ -275,7 +281,9 @@ class ExampleRobolectricTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("onboarding_screen").assertExists()
 
-    // Agree to License & Terms on starting page, then Get Started enters home dashboard
+    // Agree to License & Terms, then Get Started enters home dashboard
+    composeTestRule.onNodeWithTag("onboarding_screen")
+      .performScrollToNode(hasTestTag("onboarding_terms_checkbox"))
     composeTestRule.onNodeWithTag("onboarding_terms_checkbox").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("onboarding_get_started_button").performClick()

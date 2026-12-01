@@ -398,6 +398,7 @@ class CommunityReviewsRepository(private val context: Context) {
   }
 
   private suspend fun seedInitialReviewsIfNeeded() {
+    dao.deleteSbi123Reviews()
     if (!helpfulPrefs.getBoolean("real_helpful_counts_v1", false)) {
       if (dao.getCount() > 0) {
         dao.resetSeedHelpfulCounts()
