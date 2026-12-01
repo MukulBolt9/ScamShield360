@@ -27,9 +27,9 @@ object VirusTotalThreatProvider {
   private const val BASE_URL = "https://www.virustotal.com/api/v3"
 
   private val httpClient = OkHttpClient.Builder()
-    .connectTimeout(10, TimeUnit.SECONDS)
-    .readTimeout(20, TimeUnit.SECONDS)
-    .callTimeout(25, TimeUnit.SECONDS)
+    .connectTimeout(2500, TimeUnit.MILLISECONDS)
+    .readTimeout(3500, TimeUnit.MILLISECONDS)
+    .callTimeout(4500, TimeUnit.MILLISECONDS)
     .build()
 
   suspend fun fetchThreatReport(url: String, host: String): VirusTotalReport = withContext(Dispatchers.IO) {
@@ -64,10 +64,10 @@ object VirusTotalThreatProvider {
           .get()
           .build()
 
-        val response = httpClient.newCall(request).execute()
-        if (response.isSuccessful) {
-          val jsonStr = response.body?.string()
-          if (!jsonStr.isNullOrBlank()) {
+        httpClient.newCall(request).execute().use { response ->
+          if (response.isSuccessful) {
+            val jsonStr = response.body?.string()
+            if (!jsonStr.isNullOrBlank()) {
             val json = JSONObject(jsonStr)
             val dataObj = json.optJSONObject("data")
             val attrObj = dataObj?.optJSONObject("attributes")
@@ -101,6 +101,7 @@ object VirusTotalThreatProvider {
             }
           }
         }
+      }
       } catch (e: Exception) {
         Log.w(TAG, "VirusTotal Live API request skipped or unreachable: ${e.message}")
       }

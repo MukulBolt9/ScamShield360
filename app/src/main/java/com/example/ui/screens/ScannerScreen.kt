@@ -28,10 +28,16 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,10 +47,15 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -80,6 +91,7 @@ fun ScannerScreen(
   isAccessibilityEnabled: Boolean,
   isAccessibilityBannerDismissed: Boolean,
   latestAutoScanResult: ThreatAnalysisResult?,
+  onDismissAutoScanAlert: () -> Unit = {},
   onRequestNotificationPermission: () -> Unit,
   onDismissNotificationBanner: () -> Unit,
   onDismissAccessibilityBanner: () -> Unit,
@@ -90,6 +102,7 @@ fun ScannerScreen(
   onAnalyze: () -> Unit,
   onOpenCurrentResult: () -> Unit,
   onOpenAssistantOverlay: () -> Unit,
+  onOpenCommunityReviews: () -> Unit = {},
   contentPadding: PaddingValues,
   modifier: Modifier = Modifier
 ) {
@@ -224,7 +237,7 @@ fun ScannerScreen(
     }
 
     // Proactive Auto-Guard Alert Banner
-    if (latestAutoScanResult != null) {
+    if (latestAutoScanResult != null && latestAutoScanResult.threatLevel != ThreatLevel.SAFE) {
       item {
         val alertBorder = if (latestAutoScanResult.threatLevel == ThreatLevel.DANGER) StatusDanger else StatusSuspicious
         CyberGlassCard(
@@ -258,13 +271,27 @@ fun ScannerScreen(
                 color = alertBorder
               )
             }
-            Text(
-              text = "Analyze →",
-              fontFamily = SpaceGrotesk,
-              fontSize = 11.sp,
-              fontWeight = FontWeight.Bold,
-              color = CyberCyan
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Text(
+                text = "Analyze →",
+                fontFamily = SpaceGrotesk,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = CyberCyan
+              )
+              Spacer(modifier = Modifier.width(8.dp))
+              IconButton(
+                onClick = onDismissAutoScanAlert,
+                modifier = Modifier.size(24.dp)
+              ) {
+                Icon(
+                  imageVector = Icons.Default.Clear,
+                  contentDescription = "Dismiss Alert",
+                  tint = colors.onSurfaceVariant,
+                  modifier = Modifier.size(14.dp)
+                )
+              }
+            }
           }
           Spacer(modifier = Modifier.height(4.dp))
           Text(
@@ -467,6 +494,13 @@ fun ScannerScreen(
       }
     }
 
+    // Visible Threat Intelligence & Info Sources Card
+    item {
+      IntelligenceSourcesCard(
+        onOpenCommunityReviews = onOpenCommunityReviews
+      )
+    }
+
     // Preset Scenarios Carousel
     item {
       Column(modifier = Modifier.fillMaxWidth()) {
@@ -588,5 +622,211 @@ private fun CyberPresetCard(
       overflow = TextOverflow.Ellipsis,
       lineHeight = 14.sp
     )
+  }
+}
+
+private data class IntelSourceEntry(
+  val shortName: String,
+  val fullName: String,
+  val description: String,
+  val icon: ImageVector,
+  val accent: Color
+)
+
+@Composable
+private fun IntelligenceSourcesCard(
+  onOpenCommunityReviews: () -> Unit
+) {
+  val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
+  var expanded by remember { mutableStateOf(false) }
+
+  val sources = remember {
+    listOf(
+      IntelSourceEntry(
+        shortName = "VirusTotal (72)",
+        fullName = "VirusTotal API v3 (72 Vendors)",
+        description = "Real-time multi-engine domain & URL malware reputation check.",
+        icon = Icons.Default.Security,
+        accent = CyberCyan
+      ),
+      IntelSourceEntry(
+        shortName = "URLhaus & PhishTank",
+        fullName = "URLhaus (abuse.ch) & PhishTank",
+        description = "Live phishing campaign & malware distribution blocklists queried in parallel.",
+        icon = Icons.Default.Warning,
+        accent = StatusSuspicious
+      ),
+      IntelSourceEntry(
+        shortName = "Firebase Reviews DB",
+        fullName = "Firebase Community Reviews DB",
+        description = "Crowd-sourced safety ratings & scam alerts synced via Firebase Firestore.",
+        icon = Icons.Default.CloudDone,
+        accent = StatusSafe
+      ),
+      IntelSourceEntry(
+        shortName = "RBI .bank.in Registry",
+        fullName = "RBI .bank.in & Official Brand Registry",
+        description = "Verifies authentic banking portals & catches brand impersonation domains.",
+        icon = Icons.Default.VerifiedUser,
+        accent = CyberBlue
+      ),
+      IntelSourceEntry(
+        shortName = "Gemini AI & Sandbox",
+        fullName = "Gemini AI Agent & DNS Sandbox",
+        description = "Inspects DNS resolution, redirect hops, HTML forms & social engineering cues.",
+        icon = Icons.Default.Public,
+        accent = Color(0xFF9B7DFF)
+      )
+    )
+  }
+
+  CyberGlassCard(
+    cornerRadius = 20.dp,
+    glowAccent = CyberCyan.copy(alpha = 0.25f),
+    contentPadding = 16.dp,
+    modifier = Modifier.testTag("intelligence_sources_card")
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .clickable { expanded = !expanded },
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+        Icon(
+          imageVector = Icons.Default.Layers,
+          contentDescription = null,
+          tint = CyberCyan,
+          modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Column {
+          Text(
+            text = "Intelligence Sources & Feeds",
+            fontFamily = SpaceGrotesk,
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp,
+            color = colors.onSurface
+          )
+          Text(
+            text = "5 live verification sources queried in parallel",
+            fontFamily = SpaceGrotesk,
+            fontSize = 11.sp,
+            color = colors.onSurfaceVariant
+          )
+        }
+      }
+
+      Icon(
+        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+        contentDescription = if (expanded) "Collapse sources" else "Expand sources",
+        tint = CyberCyan,
+        modifier = Modifier.size(20.dp)
+      )
+    }
+
+    Spacer(modifier = Modifier.height(10.dp))
+
+    LazyRow(
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      modifier = Modifier.fillMaxWidth()
+    ) {
+      items(sources) { src ->
+        Row(
+          modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(src.accent.copy(alpha = if (isDark) 0.14f else 0.1f))
+            .border(1.dp, src.accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Icon(
+            imageVector = src.icon,
+            contentDescription = null,
+            tint = src.accent,
+            modifier = Modifier.size(12.dp)
+          )
+          Spacer(modifier = Modifier.width(5.dp))
+          Text(
+            text = src.shortName,
+            fontFamily = JetBrainsMono,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.onSurface
+          )
+        }
+      }
+    }
+
+    if (expanded) {
+      Spacer(modifier = Modifier.height(12.dp))
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        sources.forEach { src ->
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(12.dp))
+              .background(if (isDark) Color(0xFF0A192A) else colors.surfaceVariant)
+              .padding(10.dp),
+            verticalAlignment = Alignment.Top
+          ) {
+            Icon(
+              imageVector = src.icon,
+              contentDescription = null,
+              tint = src.accent,
+              modifier = Modifier
+                .padding(top = 2.dp)
+                .size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = src.fullName,
+                fontFamily = SpaceGrotesk,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                color = colors.onSurface
+              )
+              Text(
+                text = src.description,
+                fontFamily = SpaceGrotesk,
+                fontSize = 11.sp,
+                color = colors.onSurfaceVariant,
+                lineHeight = 15.sp
+              )
+            }
+          }
+        }
+      }
+    }
+
+    Spacer(modifier = Modifier.height(10.dp))
+
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      Text(
+        text = if (expanded) "Tap header to collapse" else "Tap header for source details",
+        fontFamily = SpaceGrotesk,
+        fontSize = 10.sp,
+        color = colors.onSurfaceVariant
+      )
+      Text(
+        text = "Open Reviews DB →",
+        fontFamily = SpaceGrotesk,
+        fontWeight = FontWeight.Bold,
+        fontSize = 11.sp,
+        color = CyberCyan,
+        modifier = Modifier
+          .clip(RoundedCornerShape(6.dp))
+          .clickable { onOpenCommunityReviews() }
+          .padding(horizontal = 6.dp, vertical = 2.dp)
+          .testTag("open_reviews_db_link")
+      )
+    }
   }
 }

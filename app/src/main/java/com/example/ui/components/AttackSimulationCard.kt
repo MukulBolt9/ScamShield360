@@ -43,9 +43,11 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.AttackStep
 import com.example.data.model.ThreatLevel
 import com.example.ui.theme.AccentBlue
+import com.example.ui.theme.CyberCyan
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.StatusDanger
+import com.example.ui.theme.StatusSafe
 import com.example.ui.theme.StatusSuspicious
 
 @Composable
@@ -68,6 +70,7 @@ fun AttackSimulationCard(
       .testTag("attack_simulation_card")
   ) {
     // Slogan Banner
+    val isSafe = threatLevel == ThreatLevel.SAFE
     Row(
       modifier = Modifier
         .fillMaxWidth()
@@ -79,12 +82,16 @@ fun AttackSimulationCard(
       Icon(
         imageVector = Icons.Default.Shield,
         contentDescription = null,
-        tint = AccentBlue,
+        tint = if (isSafe) StatusSafe else AccentBlue,
         modifier = Modifier.size(16.dp)
       )
       Spacer(modifier = Modifier.width(8.dp))
       Text(
-        text = "“You don't need to find out by clicking it.”",
+        text = if (isSafe) {
+          "“Verified safe — expected behavior on click.”"
+        } else {
+          "“You don't need to find out by clicking it.”"
+        },
         fontFamily = SpaceGrotesk,
         fontWeight = FontWeight.Medium,
         fontStyle = FontStyle.Italic,
@@ -103,16 +110,20 @@ fun AttackSimulationCard(
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically
     ) {
-      Column {
+      Column(modifier = Modifier.weight(1f)) {
         Text(
-          text = "What would happen if you opened this?",
+          text = if (isSafe) "What happens if you open this?" else "What would happen if you opened this?",
           fontFamily = SpaceGrotesk,
           fontWeight = FontWeight.Bold,
           fontSize = 14.sp,
           color = colors.onSurface
         )
         Text(
-          text = "Predicted step-by-step path based on safe testing",
+          text = if (isSafe) {
+            "Predicted safe execution path for this verified target"
+          } else {
+            "Predicted threat path tailored to this link & message"
+          },
           fontFamily = SpaceGrotesk,
           fontSize = 11.sp,
           color = colors.onSurfaceVariant
@@ -156,10 +167,11 @@ private fun SimpleStepItem(
 ) {
   val colors = MaterialTheme.colorScheme
   val stageColor = when (step.stage) {
+    "Verified", "Protected" -> StatusSafe
+    "Session" -> CyberCyan
     "Bait" -> StatusSuspicious
     "Routing" -> AccentBlue
-    "Impersonation" -> StatusDanger
-    "Theft" -> StatusDanger
+    "Payload", "Impersonation", "Theft", "Hijack" -> StatusDanger
     else -> colors.onSurface
   }
 

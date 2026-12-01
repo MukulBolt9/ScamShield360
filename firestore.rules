@@ -1,0 +1,67 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null && request.auth.uid != "";
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    function isValidWebsiteReview(data) {
+      return data.keys().hasAll(['domain', 'rating', 'verdict', 'reviewText', 'userId', 'createdAt'])
+        && data.domain is string && data.domain.size() >= 2 && data.domain.size() <= 200
+        && (!('url' in data) || (data.url is string && data.url.size() <= 1000))
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.verdict is string && (data.verdict in ['SAFE', 'SUSPICIOUS', 'SCAM', 'PHISHING'])
+        && data.reviewText is string && data.reviewText.size() >= 1 && data.reviewText.size() <= 2000
+        && (!('authorName' in data) || (data.authorName is string && data.authorName.size() <= 100))
+        && data.userId == request.auth.uid
+        && (!('helpfulCount' in data) || (data.helpfulCount is int && data.helpfulCount >= 0))
+        && isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAppFeedback(data) {
+      return data.keys().hasAll(['rating', 'feedbackText', 'userId', 'createdAt'])
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.feedbackText is string && data.feedbackText.size() >= 1 && data.feedbackText.size() <= 2000
+        && (!('authorName' in data) || (data.authorName is string && data.authorName.size() <= 100))
+        && data.userId == request.auth.uid
+        && isValidTimestamp(data.createdAt);
+    }
+
+    match /website_reviews/{reviewId} {
+      allow read: if isAuthenticated();
+
+      allow create: if isAuthenticated()
+        && request.resource.data.userId == request.auth.uid
+        && isValidWebsiteReview(request.resource.data);
+
+      allow update: if isAuthenticated() && (
+        (isOwner(resource.data.userId) && isValidWebsiteReview(request.resource.data))
+        || (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['helpfulCount'])
+          && request.resource.data.helpfulCount == resource.data.helpfulCount + 1
+        )
+      );
+
+      allow delete: if isOwner(resource.data.userId);
+    }
+
+    match /app_feedback/{feedbackId} {
+      allow read: if isAuthenticated();
+
+      allow create: if isAuthenticated()
+        && request.resource.data.userId == request.auth.uid
+        && isValidAppFeedback(request.resource.data);
+
+      allow update, delete: if isOwner(resource.data.userId);
+    }
+  }
+}

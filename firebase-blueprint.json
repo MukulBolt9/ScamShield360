@@ -1,0 +1,89 @@
+{
+  "entities": {
+    "WebsiteReview": {
+      "title": "WebsiteReview",
+      "description": "Community user review and reputation rating for a website domain.",
+      "type": "object",
+      "properties": {
+        "domain": {
+          "type": "string",
+          "description": "The normalized host or domain name being reviewed, e.g. google.com or sbi-kyc-verify.xyz"
+        },
+        "url": {
+          "type": "string",
+          "description": "Full target URL if applicable"
+        },
+        "rating": {
+          "type": "integer",
+          "description": "User star rating between 1 and 5"
+        },
+        "verdict": {
+          "type": "string",
+          "description": "User verdict classification",
+          "enum": ["SAFE", "SUSPICIOUS", "SCAM", "PHISHING"]
+        },
+        "reviewText": {
+          "type": "string",
+          "description": "Detailed explanation and user feedback on why the site is safe or scam"
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Display name of the reviewer"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Unique Firebase Authentication UID of the review author"
+        },
+        "helpfulCount": {
+          "type": "integer",
+          "description": "Count of community members who found this review helpful"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the review was created"
+        }
+      },
+      "required": ["domain", "rating", "verdict", "reviewText", "userId", "createdAt"]
+    },
+    "AppFeedback": {
+      "title": "AppFeedback",
+      "description": "User feedback and review for the ScamShield 360 application.",
+      "type": "object",
+      "properties": {
+        "rating": {
+          "type": "integer",
+          "description": "Rating out of 5 stars"
+        },
+        "feedbackText": {
+          "type": "string",
+          "description": "User feedback comments about ScamShield 360"
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Author display name"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when feedback was submitted"
+        }
+      },
+      "required": ["rating", "feedbackText", "userId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/website_reviews/{reviewId}": {
+      "schema": "WebsiteReview",
+      "description": "Collection of community user reviews for website reputations."
+    },
+    "/app_feedback/{feedbackId}": {
+      "schema": "AppFeedback",
+      "description": "Collection of user feedback and reviews for ScamShield 360 app."
+    }
+  }
+}

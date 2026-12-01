@@ -9,7 +9,10 @@ import com.example.data.model.ThreatAnalysisResult
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-class ScamShieldRepository(private val dao: ThreatReportDao) {
+class ScamShieldRepository(
+  private val dao: ThreatReportDao,
+  private val communityRepo: CommunityReviewsRepository? = null
+) {
 
   val savedReports: Flow<List<ThreatAnalysisResult>> = dao.getAllReports().map { entities ->
     entities.map { entityToResult(it) }
@@ -31,7 +34,20 @@ class ScamShieldRepository(private val dao: ThreatReportDao) {
       }
     }
 
-    val result = SafeAnalysisEngine.analyze(message, url, isPrivacyMode, onStageProgress)
+    val hostTarget = normalizedUrl.ifBlank {
+      SafeAnalysisEngine.extractAllUrls(message).firstOrNull() ?: ""
+    }
+    val communitySummary = if (hostTarget.isNotBlank()) {
+      communityRepo?.getDomainTrustSummary(hostTarget)
+    } else null
+
+    val result = SafeAnalysisEngine.analyze(
+      inputMessage = message,
+      inputUrl = url,
+      isPrivacyMode = isPrivacyMode,
+      onStageProgress = onStageProgress,
+      communitySummary = communitySummary
+    )
     dao.insertReport(resultToEntity(result))
     return result
   }

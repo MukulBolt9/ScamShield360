@@ -127,6 +127,11 @@ fun ScamShieldApp(
   val typosquatInput by viewModel.typosquatInput.collectAsStateWithLifecycle()
   val typosquatResult by viewModel.typosquatResult.collectAsStateWithLifecycle()
   val userQuizAnswers by viewModel.userQuizAnswers.collectAsStateWithLifecycle()
+  val communityReviews by viewModel.communityReviews.collectAsStateWithLifecycle()
+  val domainSearchQuery by viewModel.domainSearchQuery.collectAsStateWithLifecycle()
+  val activeDomainSummary by viewModel.activeDomainSummary.collectAsStateWithLifecycle()
+  val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
+  val isCloudSynced by viewModel.isCloudSynced.collectAsStateWithLifecycle()
 
   val notificationPermissionLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestPermission()
@@ -170,7 +175,12 @@ fun ScamShieldApp(
             result = result,
             isDevMode = isDevMode,
             isAccessibilityEnabled = isAccessibilityEnabled,
+            currentUser = currentUser,
+            onAuthStateChanged = viewModel::refreshCurrentUser,
             onBack = viewModel::closeScanResult,
+            onSubmitReview = { d, u, r, v, t, a ->
+              viewModel.submitWebsiteReview(d, u, r, v, t, a)
+            },
             contentPadding = PaddingValues(
               top = statusPadding.calculateTopPadding(),
               bottom = navPadding.calculateBottomPadding()
@@ -352,6 +362,11 @@ fun ScamShieldApp(
                 typosquatInput = typosquatInput,
                 typosquatResult = typosquatResult,
                 userQuizAnswers = userQuizAnswers,
+                communityReviews = communityReviews,
+                domainSearchQuery = domainSearchQuery,
+                activeDomainSummary = activeDomainSummary,
+                currentUser = currentUser,
+                isCloudSynced = isCloudSynced,
                 onRequestNotificationPermission = requestNotifPermission,
                 contentPadding = PaddingValues(top = statusTopPadding)
               )
@@ -404,6 +419,11 @@ fun ScamShieldApp(
               typosquatInput = typosquatInput,
               typosquatResult = typosquatResult,
               userQuizAnswers = userQuizAnswers,
+              communityReviews = communityReviews,
+              domainSearchQuery = domainSearchQuery,
+              activeDomainSummary = activeDomainSummary,
+              currentUser = currentUser,
+              isCloudSynced = isCloudSynced,
               onRequestNotificationPermission = requestNotifPermission,
               contentPadding = PaddingValues(top = statusTopPadding)
             )
@@ -453,6 +473,11 @@ private fun MainTabContent(
   typosquatInput: String,
   typosquatResult: com.example.data.analyzer.DomainAnalysis?,
   userQuizAnswers: Map<Int, Int>,
+  communityReviews: List<com.example.data.model.FirestoreWebsiteReview> = emptyList(),
+  domainSearchQuery: String = "",
+  activeDomainSummary: com.example.data.model.DomainTrustSummary? = null,
+  currentUser: com.google.firebase.auth.FirebaseUser? = null,
+  isCloudSynced: Boolean = false,
   onRequestNotificationPermission: () -> Unit,
   contentPadding: PaddingValues
 ) {
@@ -519,6 +544,7 @@ private fun MainTabContent(
         isAccessibilityEnabled = isAccessibilityEnabled,
         isAccessibilityBannerDismissed = isAccessibilityBannerDismissed,
         latestAutoScanResult = latestAutoScanResult,
+        onDismissAutoScanAlert = { viewModel.dismissAutoScanAlert(context) },
         onRequestNotificationPermission = onRequestNotificationPermission,
         onDismissNotificationBanner = viewModel::dismissNotificationBanner,
         onDismissAccessibilityBanner = viewModel::dismissAccessibilityBanner,
@@ -529,6 +555,7 @@ private fun MainTabContent(
         onAnalyze = { viewModel.analyzeCurrentPayload(showDelay = true, openResultScreen = true) },
         onOpenCurrentResult = viewModel::openCurrentScanResult,
         onOpenAssistantOverlay = { viewModel.launchAssistantOverlayOverAnyApp(context) },
+        onOpenCommunityReviews = viewModel::openCommunityReviews,
         contentPadding = contentPadding
       )
 
@@ -547,6 +574,20 @@ private fun MainTabContent(
         radarAlerts = viewModel.radarAlerts,
         quizQuestions = viewModel.academyQuiz,
         userQuizAnswers = userQuizAnswers,
+        communityReviews = communityReviews,
+        domainSearchQuery = domainSearchQuery,
+        activeDomainSummary = activeDomainSummary,
+        currentUser = currentUser,
+        isCloudSynced = isCloudSynced,
+        onAuthStateChanged = viewModel::refreshCurrentUser,
+        onUpdateDomainSearch = viewModel::updateDomainSearch,
+        onSubmitWebsiteReview = { d, u, r, v, t, a ->
+          viewModel.submitWebsiteReview(d, u, r, v, t, a)
+        },
+        onSubmitAppFeedback = { r, t, a ->
+          viewModel.submitAppFeedback(r, t, a)
+        },
+        onMarkReviewHelpful = viewModel::markReviewHelpful,
         onToggleBackgroundGuardian = { viewModel.toggleBackgroundGuardian(context) },
         onToggleSamsungNowbar = { viewModel.toggleSamsungNowbar(context) },
         onOpenPromotionSettings = { viewModel.openPromotionSettings(context) },

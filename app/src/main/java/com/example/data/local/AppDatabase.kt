@@ -6,10 +6,15 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 
-@Database(entities = [ThreatReportEntity::class], version = 1, exportSchema = false)
+@Database(
+  entities = [ThreatReportEntity::class, WebsiteReviewEntity::class],
+  version = 2,
+  exportSchema = false
+)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
   abstract fun threatReportDao(): ThreatReportDao
+  abstract fun websiteReviewDao(): WebsiteReviewDao
 
   companion object {
     @Volatile

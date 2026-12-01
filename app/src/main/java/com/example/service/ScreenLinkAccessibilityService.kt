@@ -178,8 +178,19 @@ class ScreenLinkAccessibilityService : AccessibilityService() {
       if (SYSTEM_IGNORED_PACKAGES.contains(p)) return true
       if (p.startsWith("com.android.systemui")) return true
       if (p.contains("inputmethod") || p.contains("keyboard") || p.contains("honeyboard") || p.contains("latin")) return true
-      if (p == "android" || p == "com.example.scamshield360" || p == "com.example") return true
+      if (p == "android" || p.contains("scamshield") || p == "com.example.scamshield360" || p == "com.example" || p == "com.aistudio.scamshield.xkrvpq") return true
       return false
+    }
+
+    fun clearLatestAutoScanResult(context: Context? = null) {
+      _latestAutoScanResult.value = null
+      context?.let { ctx ->
+        try {
+          val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+          nm.cancel(NotificationHelper.AUTO_ALERT_NOTIFICATION_ID)
+        } catch (_: Exception) {}
+        LinkGuardianService.clearThreatAlert(ctx)
+      }
     }
 
     fun getBankingAppFriendlyName(pkg: String): String {
@@ -245,9 +256,9 @@ class ScreenLinkAccessibilityService : AccessibilityService() {
     }
 
     val packageName = event.packageName?.toString()?.lowercase() ?: ""
-    // If the event comes from system UI (notification shade, status bar, quick settings) or keyboard,
-    // do not disrupt the ongoing banking privacy session!
-    if (isTransientOrSystemPackage(packageName)) {
+    val ownPkg = applicationContext.packageName.lowercase()
+    // Do not audit ScamShield's own screens or transient/system UI!
+    if (packageName.isBlank() || packageName == ownPkg || packageName.contains("scamshield") || isTransientOrSystemPackage(packageName)) {
       return
     }
 
@@ -386,37 +397,35 @@ class ScreenLinkAccessibilityService : AccessibilityService() {
     serviceScope.launch {
       val results = mutableListOf<ThreatAnalysisResult>()
       for (url in urls) {
-        if (scannedUrlsHistory.size > 15) {
+        if (scannedUrlsHistory.size > 25) {
           scannedUrlsHistory.clear()
         }
         scannedUrlsHistory.add(url)
         try {
-          Log.i(TAG, "Automation Guard: Proactively evaluating on-screen link: $url")
-          val result = SafeAnalysisEngine.analyze(
-            inputMessage = messageContext,
-            inputUrl = url,
-            isPrivacyMode = true
+          Log.i(TAG, "Background Guard: Non-intensive API check for: $url")
+          // Lightweight threat API & Community Database check only — NO intensive sandbox, AI, or aggressive heuristics
+          val result = SafeAnalysisEngine.quickApiCheck(
+            url = url,
+            context = applicationContext
           )
           results.add(result)
         } catch (e: Exception) {
-          Log.w(TAG, "Proactive audit failed for $url: ${e.message}")
+          Log.w(TAG, "Background API check failed for $url: ${e.message}")
         }
       }
 
       val highestThreatResult = results.maxByOrNull { it.overallScore }
       if (highestThreatResult != null) {
-        _latestAutoScanResult.value = highestThreatResult
-        val isThreat = highestThreatResult.threatLevel == ThreatLevel.DANGER ||
-            highestThreatResult.threatLevel == ThreatLevel.SUSPICIOUS ||
-            highestThreatResult.overallScore >= 45
+        // Only alert if CONFIRMED malicious in real threat API/database (VirusTotal/URLhaus)
+        val isConfirmedApiThreat = highestThreatResult.threatLevel == ThreatLevel.DANGER && highestThreatResult.overallScore >= 75
 
-        LinkGuardianService.updateTelemetry(applicationContext, highestThreatResult.overallScore, isThreat)
-
-        if (isThreat) {
+        if (isConfirmedApiThreat) {
+          _latestAutoScanResult.value = highestThreatResult
+          LinkGuardianService.updateTelemetry(applicationContext, highestThreatResult.overallScore, true)
           val alertSummary = "${highestThreatResult.inputUrl.take(35)}... (${highestThreatResult.overallScore}/100) • ${highestThreatResult.attackVector}"
           LinkGuardianService.updateThreatAlert(applicationContext, alertSummary, highestThreatResult.overallScore)
 
-          // Post high-priority system heads-up pop-up alert notification directly over screen!
+          // Post high-priority alert notification ONLY for confirmed malicious links from API
           try {
             val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val alertNotification = NotificationHelper.buildAutoScanAlertNotification(applicationContext, highestThreatResult)
@@ -425,7 +434,14 @@ class ScreenLinkAccessibilityService : AccessibilityService() {
             Log.e(TAG, "Failed to post auto-scan alert notification: ${e.message}")
           }
         } else {
+          // Clean or unflagged in threat feeds: do NOT show popup alert notifications or treat as suspicious
+          _latestAutoScanResult.value = null
+          LinkGuardianService.updateTelemetry(applicationContext, highestThreatResult.overallScore, false)
           LinkGuardianService.clearThreatAlert(applicationContext)
+          try {
+            val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            notificationManager.cancel(NotificationHelper.AUTO_ALERT_NOTIFICATION_ID)
+          } catch (_: Exception) {}
         }
       }
     }

@@ -9,12 +9,18 @@ import com.example.AssistantOverlayActivity
 import com.example.data.analyzer.DomainAnalysis
 import com.example.data.analyzer.TyposquattingDetector
 import com.example.data.local.AppDatabase
+import com.example.data.model.DomainTrustSummary
+import com.example.data.model.FirestoreWebsiteReview
 import com.example.data.model.ScamPreset
 import com.example.data.model.ThreatAnalysisResult
 import com.example.data.model.ThreatLevel
+import com.example.data.repository.CommunityReviewsRepository
 import com.example.data.repository.RadarTrend
 import com.example.data.repository.ScamPresetRepository
 import com.example.data.repository.ScamShieldRepository
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
 import com.example.service.LinkGuardianService
 import com.example.service.NotificationHelper
 import com.example.service.ScreenLinkAccessibilityService
@@ -46,12 +52,13 @@ data class DashboardSecurityMetrics(
 
 class ScamShieldViewModel(application: Application) : AndroidViewModel(application) {
 
-  private val repository: ScamShieldRepository
+  val communityRepo: CommunityReviewsRepository = CommunityReviewsRepository(application)
+  val isCloudSynced: StateFlow<Boolean> = communityRepo.isCloudSynced
 
-  init {
-    val database = AppDatabase.getDatabase(application)
-    repository = ScamShieldRepository(database.threatReportDao())
-  }
+  private val repository: ScamShieldRepository = ScamShieldRepository(
+    dao = AppDatabase.getDatabase(application).threatReportDao(),
+    communityRepo = communityRepo
+  )
 
   val savedReports: StateFlow<List<ThreatAnalysisResult>> = repository.savedReports
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -165,6 +172,27 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
   private val _userQuizAnswers = MutableStateFlow<Map<Int, Int>>(emptyMap())
   val userQuizAnswers: StateFlow<Map<Int, Int>> = _userQuizAnswers.asStateFlow()
 
+  // Community Reviews & Reputation Database
+  val communityReviews: StateFlow<List<FirestoreWebsiteReview>> = communityRepo.localReviews
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+  private val _domainSearchQuery = MutableStateFlow("")
+  val domainSearchQuery: StateFlow<String> = _domainSearchQuery.asStateFlow()
+
+  private val _activeDomainSummary = MutableStateFlow<DomainTrustSummary?>(null)
+  val activeDomainSummary: StateFlow<DomainTrustSummary?> = _activeDomainSummary.asStateFlow()
+
+  private fun safeCurrentUser(): FirebaseUser? {
+    return try {
+      Firebase.auth.currentUser
+    } catch (_: Exception) {
+      null
+    }
+  }
+
+  private val _currentUser = MutableStateFlow<FirebaseUser?>(safeCurrentUser())
+  val currentUser: StateFlow<FirebaseUser?> = _currentUser.asStateFlow()
+
   // Real Security Posture Score & Dashboard Statistics computed strictly from real protection states & DB reports
   val dashboardMetrics: StateFlow<DashboardSecurityMetrics> = combine(
     savedReports,
@@ -252,14 +280,7 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
     )
   )
 
-  init {
-    viewModelScope.launch {
-      val firstPreset = ScamPresetRepository.PRESETS.first()
-      _inputText.value = firstPreset.message
-      _inputUrl.value = firstPreset.url
-      analyzeCurrentPayload(showDelay = false, openResultScreen = false)
-    }
-  }
+  // Inputs stay intentionally empty on launch so users can paste or type freely
 
   fun completeOnboarding() {
     _hasCompletedOnboarding.value = true
@@ -298,7 +319,7 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
   }
 
   fun lockAppIfEnabled() {
-    if (_isBiometricLockEnabled.value && !isBiometricPromptInProgress) {
+    if (_isBiometricLockEnabled.value && !isBiometricPromptInProgress && !com.example.security.GoogleAuthHelper.isAuthFlowInProgress) {
       _isAppUnlocked.value = false
     }
   }
@@ -335,6 +356,10 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
 
   fun dismissAccessibilityBanner() {
     _isAccessibilityBannerDismissed.value = true
+  }
+
+  fun dismissAutoScanAlert(context: Context? = null) {
+    ScreenLinkAccessibilityService.clearLatestAutoScanResult(context)
   }
 
   fun toggleBackgroundGuardian(context: Context) {
@@ -391,9 +416,15 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
     _isViewingScanResult.value = false
   }
 
-  fun openProtectionAcademy() {
+  fun openCommunityReviews() {
     _selectedTab.value = 3
     _protectionSubTab.value = 2
+    _isViewingScanResult.value = false
+  }
+
+  fun openProtectionAcademy() {
+    _selectedTab.value = 3
+    _protectionSubTab.value = 3
     _isViewingScanResult.value = false
   }
 
@@ -502,5 +533,63 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
     val map = _userQuizAnswers.value.toMutableMap()
     map[questionIndex] = selectedOption
     _userQuizAnswers.value = map
+  }
+
+  fun refreshCurrentUser() {
+    _currentUser.value = safeCurrentUser()
+    communityRepo.refreshAuthAndSync()
+  }
+
+  fun updateDomainSearch(query: String) {
+    _domainSearchQuery.value = query
+    if (query.isNotBlank()) {
+      viewModelScope.launch {
+        _activeDomainSummary.value = communityRepo.getDomainTrustSummary(query)
+      }
+    } else {
+      _activeDomainSummary.value = null
+    }
+  }
+
+  fun submitWebsiteReview(
+    domain: String,
+    url: String,
+    rating: Int,
+    verdict: String,
+    reviewText: String,
+    authorName: String,
+    onSuccess: (Boolean) -> Unit = {},
+    onError: (String) -> Unit = {}
+  ) {
+    viewModelScope.launch {
+      val res = communityRepo.submitReview(domain, url, rating, verdict, reviewText, authorName)
+      if (res.isSuccess) {
+        if (_domainSearchQuery.value.isNotBlank()) {
+          _activeDomainSummary.value = communityRepo.getDomainTrustSummary(_domainSearchQuery.value)
+        }
+        onSuccess(res.getOrDefault(false))
+      } else {
+        onError(res.exceptionOrNull()?.message ?: "Failed to submit review")
+      }
+    }
+  }
+
+  fun submitAppFeedback(
+    rating: Int,
+    feedbackText: String,
+    authorName: String,
+    onSuccess: (Boolean) -> Unit = {},
+    onError: (String) -> Unit = {}
+  ) {
+    viewModelScope.launch {
+      val res = communityRepo.submitAppFeedback(rating, feedbackText, authorName)
+      if (res.isSuccess) onSuccess(res.getOrDefault(false)) else onError(res.exceptionOrNull()?.message ?: "Failed to submit feedback")
+    }
+  }
+
+  fun markReviewHelpful(id: String) {
+    viewModelScope.launch {
+      communityRepo.markReviewHelpful(id)
+    }
   }
 }

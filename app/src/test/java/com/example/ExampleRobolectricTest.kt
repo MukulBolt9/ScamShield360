@@ -1,13 +1,20 @@
 package com.example
 
 import android.content.Context
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.analyzer.TyposquattingDetector
 import com.example.data.model.ThreatLevel
 import com.example.service.NotificationHelper
+import com.example.ui.theme.MyApplicationTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -16,6 +23,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
 class ExampleRobolectricTest {
+
+  @get:Rule
+  val composeTestRule = createComposeRule()
 
   @Test
   fun `read string from context`() {
@@ -86,18 +96,25 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `viewModel navigates across 5 tabs and protection subtabs cleanly`() {
+  fun `viewModel navigates across 5 tabs and protection subtabs cleanly and starts with empty scanner inputs`() {
     val app = ApplicationProvider.getApplicationContext<android.app.Application>()
     val vm = com.example.ui.ScamShieldViewModel(app)
+
+    assertEquals("", vm.inputText.value)
+    assertEquals("", vm.inputUrl.value)
 
     assertEquals(0, vm.selectedTab.value)
     vm.openProtectionVault()
     assertEquals(3, vm.selectedTab.value)
     assertEquals(1, vm.protectionSubTab.value)
 
-    vm.openProtectionAcademy()
+    vm.openCommunityReviews()
     assertEquals(3, vm.selectedTab.value)
     assertEquals(2, vm.protectionSubTab.value)
+
+    vm.openProtectionAcademy()
+    assertEquals(3, vm.selectedTab.value)
+    assertEquals(3, vm.protectionSubTab.value)
 
     vm.selectTab(2)
     assertEquals(2, vm.selectedTab.value)
@@ -186,5 +203,72 @@ class ExampleRobolectricTest {
     assertTrue(
       sendMatches.any { it.activityInfo.packageName == context.packageName }
     )
+  }
+
+  @Test
+  fun `email addresses in text are not extracted as standalone URLs`() {
+    val sampleText = "For privacy inquiries contact mukulbolt9@gmail.com or support@google.com"
+    val urls = com.example.data.analyzer.SafeAnalysisEngine.extractAllUrls(sampleText)
+    assertTrue(urls.isEmpty())
+  }
+
+  @Test
+  fun `verified top domains like gmail dot com are recognized and scored as safe`() = kotlinx.coroutines.test.runTest {
+    assertTrue(com.example.data.analyzer.TyposquattingDetector.isTopLegitimateDomain("gmail.com"))
+    assertTrue(com.example.data.analyzer.TyposquattingDetector.isTopLegitimateDomain("google.com"))
+
+    val result = com.example.data.analyzer.SafeAnalysisEngine.analyze(
+      inputMessage = "Urgent: package delivery notification",
+      inputUrl = "https://gmail.com",
+      isPrivacyMode = true
+    )
+    assertEquals(ThreatLevel.SAFE, result.threatLevel)
+    assertTrue(result.overallScore <= 25)
+  }
+
+  @Test
+  fun `accessibility service ignores own scamshield package to prevent self-scanning loops`() {
+    val isIgnored = com.example.service.ScreenLinkAccessibilityService.isTransientOrSystemPackage("com.aistudio.scamshield.xkrvpq")
+    assertTrue(isIgnored)
+  }
+
+  @Test
+  fun `onboarding screen and main app compose without runtime NoSuchMethodError`() {
+    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    app.getSharedPreferences("scamshield_user_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+    val vm = com.example.ui.ScamShieldViewModel(app)
+
+    composeTestRule.setContent {
+      MyApplicationTheme(darkTheme = true) {
+        com.example.ui.ScamShieldApp(viewModel = vm)
+      }
+    }
+
+    composeTestRule.onNodeWithTag("onboarding_screen").assertExists()
+    composeTestRule.onNodeWithTag("onboarding_next_button").assertExists()
+    composeTestRule.onNodeWithTag("onboarding_next_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("onboarding_next_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("onboarding_get_started_button").assertExists()
+
+    vm.completeOnboarding()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("home_dashboard_screen").assertExists()
+
+    vm.selectTab(2)
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("scanner_screen").assertExists()
+    composeTestRule.onNodeWithTag("scanner_screen")
+      .performScrollToNode(hasTestTag("intelligence_sources_card"))
+    composeTestRule.onNodeWithTag("intelligence_sources_card").assertExists()
+
+    vm.openCommunityReviews()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("protection_hub_screen").assertExists()
+    composeTestRule.onNodeWithTag("firebase_reviews_sync_card").assertExists()
+    composeTestRule.onNodeWithTag("add_review_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("submit_review_dialog_btn").assertExists()
   }
 }

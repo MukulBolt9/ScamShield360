@@ -20,7 +20,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -62,6 +66,35 @@ import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.StatusSafe
 import com.example.ui.theme.StatusSuspicious
 
+import com.example.data.model.DomainTrustSummary
+import com.example.data.model.FirestoreWebsiteReview
+import com.example.ui.components.AppFeedbackDialog
+import com.example.ui.components.DomainTrustSummaryCard
+import com.example.ui.components.ReviewCard
+import com.example.ui.components.WriteReviewDialog
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.RateReview
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import android.widget.Toast
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import com.example.security.GoogleAuthHelper
+import com.google.firebase.auth.FirebaseUser
+
 @Composable
 fun ProtectionHubScreen(
   selectedSubTab: Int,
@@ -78,6 +111,16 @@ fun ProtectionHubScreen(
   radarAlerts: List<RadarTrend>,
   quizQuestions: List<QuizQuestion>,
   userQuizAnswers: Map<Int, Int>,
+  communityReviews: List<FirestoreWebsiteReview> = emptyList(),
+  domainSearchQuery: String = "",
+  activeDomainSummary: DomainTrustSummary? = null,
+  currentUser: FirebaseUser? = null,
+  isCloudSynced: Boolean = false,
+  onAuthStateChanged: () -> Unit = {},
+  onUpdateDomainSearch: (String) -> Unit = {},
+  onSubmitWebsiteReview: (domain: String, url: String, rating: Int, verdict: String, reviewText: String, authorName: String) -> Unit = { _, _, _, _, _, _ -> },
+  onSubmitAppFeedback: (rating: Int, feedbackText: String, authorName: String) -> Unit = { _, _, _ -> },
+  onMarkReviewHelpful: (String) -> Unit = {},
   onToggleBackgroundGuardian: () -> Unit,
   onToggleSamsungNowbar: () -> Unit,
   onOpenPromotionSettings: () -> Unit,
@@ -185,7 +228,8 @@ fun ProtectionHubScreen(
           val subTabs = listOf(
             0 to "Shields",
             1 to "Vault (${savedReports.size})",
-            2 to "Academy"
+            2 to "Reviews (${communityReviews.size})",
+            3 to "Academy"
           )
           subTabs.forEach { (idx, label) ->
             val active = selectedSubTab == idx
@@ -210,7 +254,7 @@ fun ProtectionHubScreen(
               Text(
                 text = label,
                 fontFamily = SpaceGrotesk,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (active) Color.White else colors.onSurface
               )
@@ -248,7 +292,20 @@ fun ProtectionHubScreen(
         contentPadding = PaddingValues(0.dp)
       )
 
-      2 -> ScamAcademyScreen(
+      2 -> CommunityReviewsTabContent(
+        reviews = communityReviews,
+        searchQuery = domainSearchQuery,
+        domainSummary = activeDomainSummary,
+        currentUser = currentUser,
+        isCloudSynced = isCloudSynced,
+        onAuthStateChanged = onAuthStateChanged,
+        onUpdateSearch = onUpdateDomainSearch,
+        onSubmitReview = onSubmitWebsiteReview,
+        onSubmitFeedback = onSubmitAppFeedback,
+        onMarkHelpful = onMarkReviewHelpful
+      )
+
+      3 -> ScamAcademyScreen(
         questions = quizQuestions,
         userAnswers = userQuizAnswers,
         onAnswerSelected = onAnswerQuiz,
@@ -291,7 +348,7 @@ private fun ShieldsTabContent(
         accent = CyberCyan,
         title = "Live Background Protection",
         badge = if (isBackgroundGuardian) "ACTIVE" else "OFF",
-        subtitle = "Audits incoming links continuously in the foreground service with low battery impact.",
+        subtitle = "Audits incoming links continuously via lightweight threat APIs. No annoying popups or false alarms for clean links.",
         checked = isBackgroundGuardian,
         onCheckedChange = { onToggleBackgroundGuardian() }
       )
@@ -446,7 +503,7 @@ private fun ShieldsTabContent(
         Spacer(modifier = Modifier.height(6.dp))
 
         Text(
-          text = "Extracts and audits links visible inside SMS, WhatsApp & Chrome before you tap them.",
+          text = "Extracts and audits links visible inside SMS, WhatsApp & Chrome using fast threat APIs. Safe links stay silent; alerts only on confirmed threats.",
           fontFamily = SpaceGrotesk,
           fontSize = 12.sp,
           color = colors.onSurfaceVariant,
@@ -585,6 +642,370 @@ private fun ShieldToggleCard(
         onCheckedChange = onCheckedChange,
         checkedTrackColor = accent
       )
+    }
+  }
+}
+
+@Composable
+private fun CommunityReviewsTabContent(
+  reviews: List<FirestoreWebsiteReview>,
+  searchQuery: String,
+  domainSummary: DomainTrustSummary?,
+  currentUser: FirebaseUser?,
+  isCloudSynced: Boolean,
+  onAuthStateChanged: () -> Unit,
+  onUpdateSearch: (String) -> Unit,
+  onSubmitReview: (String, String, Int, String, String, String) -> Unit,
+  onSubmitFeedback: (Int, String, String) -> Unit,
+  onMarkHelpful: (String) -> Unit
+) {
+  val context = LocalContext.current
+  val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
+  val lifecycleScope = LocalLifecycleOwner.current.lifecycleScope
+  val credentialManager = remember(context) { CredentialManager.create(context) }
+
+  var showWriteReviewDialog by remember { mutableStateOf(false) }
+  var showFeedbackDialog by remember { mutableStateOf(false) }
+  var selectedFilter by remember { mutableStateOf("ALL") }
+  var isSigningIn by remember { mutableStateOf(false) }
+
+  val filteredReviews = remember(reviews, selectedFilter, searchQuery) {
+    var list = reviews
+    if (searchQuery.isNotBlank()) {
+      val q = searchQuery.trim().lowercase()
+      list = list.filter {
+        it.domain.lowercase().contains(q) ||
+          it.url.lowercase().contains(q) ||
+          it.reviewText.lowercase().contains(q)
+      }
+    }
+    when (selectedFilter) {
+      "SAFE" -> list.filter { it.verdict.equals("SAFE", ignoreCase = true) }
+      "SCAM" -> list.filter { it.verdict.equals("SCAM", ignoreCase = true) || it.verdict.equals("PHISHING", ignoreCase = true) }
+      "SUSPICIOUS" -> list.filter { it.verdict.equals("SUSPICIOUS", ignoreCase = true) }
+      else -> list
+    }
+  }
+
+  if (showWriteReviewDialog) {
+    WriteReviewDialog(
+      initialDomain = searchQuery.trim(),
+      currentUser = currentUser,
+      onAuthStateChanged = onAuthStateChanged,
+      onDismiss = { showWriteReviewDialog = false },
+      onSubmit = { d, u, r, v, t, a ->
+        onSubmitReview(d, u, r, v, t, a)
+        val toastMsg = if (currentUser != null) {
+          "Review published to Firebase community database!"
+        } else {
+          "Review saved locally — sign in with Google to sync to Firebase."
+        }
+        Toast.makeText(context, toastMsg, Toast.LENGTH_SHORT).show()
+      }
+    )
+  }
+
+  if (showFeedbackDialog) {
+    AppFeedbackDialog(
+      onDismiss = { showFeedbackDialog = false },
+      onSubmit = { r, t, a ->
+        onSubmitFeedback(r, t, a)
+        Toast.makeText(context, "Thank you! App feedback sent to ScamShield.", Toast.LENGTH_SHORT).show()
+      }
+    )
+  }
+
+  LazyColumn(
+    modifier = Modifier
+      .fillMaxSize()
+      .padding(horizontal = 16.dp),
+    verticalArrangement = Arrangement.spacedBy(14.dp)
+  ) {
+    // Firebase Cloud Sync & Google Sign-In Card
+    item {
+      CyberGlassCard(
+        cornerRadius = 16.dp,
+        glowAccent = if (currentUser != null) StatusSafe.copy(alpha = 0.35f) else StatusSuspicious.copy(alpha = 0.3f),
+        contentPadding = 14.dp,
+        modifier = Modifier.testTag("firebase_reviews_sync_card")
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+            Icon(
+              imageVector = if (currentUser != null) Icons.Default.CloudDone else Icons.Default.CloudOff,
+              contentDescription = null,
+              tint = if (currentUser != null) StatusSafe else StatusSuspicious,
+              modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column {
+              Text(
+                text = if (currentUser != null) {
+                  if (isCloudSynced) "Firebase Cloud Sync Active" else "Firebase Sync Connected"
+                } else {
+                  "Firebase Community Database"
+                },
+                fontFamily = SpaceGrotesk,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                color = colors.onSurface
+              )
+              Text(
+                text = if (currentUser != null) {
+                  currentUser.email ?: currentUser.displayName ?: "Authenticated with Google"
+                } else {
+                  "Sign in with Google to sync website reviews across devices"
+                },
+                fontFamily = SpaceGrotesk,
+                fontSize = 11.sp,
+                color = colors.onSurfaceVariant
+              )
+            }
+          }
+
+          Spacer(modifier = Modifier.width(8.dp))
+
+          if (currentUser == null) {
+            Button(
+              enabled = !isSigningIn,
+              onClick = {
+                isSigningIn = true
+                GoogleAuthHelper.onGoogleSignInClicked(
+                  context = context,
+                  credentialManager = credentialManager,
+                  scope = lifecycleScope,
+                  onAuthSuccess = {
+                    isSigningIn = false
+                    onAuthStateChanged()
+                    Toast.makeText(context.applicationContext, "Signed in! Syncing reviews with Firebase...", Toast.LENGTH_SHORT).show()
+                  },
+                  onAuthError = { err ->
+                    isSigningIn = false
+                    Toast.makeText(context.applicationContext, err, Toast.LENGTH_LONG).show()
+                  },
+                  onAuthCancelled = {
+                    isSigningIn = false
+                  }
+                )
+              },
+              colors = ButtonDefaults.buttonColors(containerColor = CyberCyan),
+              shape = RoundedCornerShape(10.dp),
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+              modifier = Modifier.testTag("google_signin_reviews_btn")
+            ) {
+              Icon(Icons.AutoMirrored.Filled.Login, contentDescription = null, tint = Color.Black, modifier = Modifier.size(14.dp))
+              Spacer(modifier = Modifier.width(4.dp))
+              Text(
+                text = if (isSigningIn) "Signing in..." else "Sign In",
+                fontFamily = SpaceGrotesk,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                color = Color.Black
+              )
+            }
+          } else {
+            OutlinedButton(
+              onClick = {
+                GoogleAuthHelper.signOut(
+                  credentialManager = credentialManager,
+                  scope = lifecycleScope,
+                  context = context,
+                  onSignOutComplete = {
+                    onAuthStateChanged()
+                    Toast.makeText(context.applicationContext, "Signed out of Google", Toast.LENGTH_SHORT).show()
+                  }
+                )
+              },
+              shape = RoundedCornerShape(10.dp),
+              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+              modifier = Modifier.testTag("google_signout_reviews_btn")
+            ) {
+              Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(14.dp))
+              Spacer(modifier = Modifier.width(4.dp))
+              Text(
+                text = "Sign Out",
+                fontFamily = SpaceGrotesk,
+                fontSize = 11.sp,
+                color = colors.onSurfaceVariant
+              )
+            }
+          }
+        }
+      }
+    }
+
+    // Action Buttons Row
+    item {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+      ) {
+        Button(
+          onClick = { showWriteReviewDialog = true },
+          colors = ButtonDefaults.buttonColors(containerColor = CyberCyan),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier
+            .weight(1f)
+            .testTag("add_review_button")
+        ) {
+          Icon(Icons.Default.RateReview, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("+ Review Site", fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, color = Color.Black, fontSize = 13.sp)
+        }
+
+        Button(
+          onClick = { showFeedbackDialog = true },
+          colors = ButtonDefaults.buttonColors(containerColor = CyberPurple),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier
+            .weight(1f)
+            .testTag("rate_app_button")
+        ) {
+          Icon(Icons.Default.Star, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Rate App", fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 13.sp)
+        }
+      }
+    }
+
+    // Domain Search Bar
+    item {
+      OutlinedTextField(
+        value = searchQuery,
+        onValueChange = onUpdateSearch,
+        leadingIcon = {
+          Icon(Icons.Default.Search, contentDescription = "Search", tint = CyberCyan, modifier = Modifier.size(18.dp))
+        },
+        trailingIcon = {
+          if (searchQuery.isNotEmpty()) {
+            IconButton(onClick = { onUpdateSearch("") }) {
+              Icon(Icons.Default.Close, contentDescription = "Clear", tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp))
+            }
+          }
+        },
+        placeholder = {
+          Text("Search domain (e.g. google.com, sbi-kyc-verify.xyz)...", fontSize = 12.sp, fontFamily = SpaceGrotesk)
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(14.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+          focusedBorderColor = CyberCyan,
+          unfocusedBorderColor = colors.outline.copy(alpha = 0.35f),
+          focusedContainerColor = if (isDark) Color(0x22132D4A) else colors.surface,
+          unfocusedContainerColor = if (isDark) Color(0x18132D4A) else colors.surface
+        ),
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("domain_reviews_search_input")
+      )
+    }
+
+    // Active Domain Consensus Summary Card if search matches
+    if (domainSummary != null) {
+      item {
+        DomainTrustSummaryCard(
+          summary = domainSummary,
+          onAddReviewClick = { showWriteReviewDialog = true }
+        )
+      }
+    }
+
+    // Filter Chips
+    item {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+      ) {
+        listOf("ALL" to "All Reviews", "SAFE" to "Verified Safe", "SCAM" to "Scams & Phishing").forEach { (key, label) ->
+          val selected = selectedFilter == key
+          FilterChip(
+            selected = selected,
+            onClick = { selectedFilter = key },
+            label = {
+              Text(
+                text = label,
+                fontFamily = SpaceGrotesk,
+                fontSize = 11.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+              )
+            },
+            colors = FilterChipDefaults.filterChipColors(
+              selectedContainerColor = CyberCyan.copy(alpha = 0.2f),
+              selectedLabelColor = CyberCyan,
+              containerColor = Color.Transparent,
+              labelColor = colors.onSurfaceVariant
+            ),
+            border = FilterChipDefaults.filterChipBorder(
+              borderColor = if (selected) CyberCyan else colors.outline.copy(alpha = 0.3f),
+              selectedBorderColor = CyberCyan,
+              borderWidth = 1.dp,
+              selectedBorderWidth = 1.dp,
+              enabled = true,
+              selected = selected
+            ),
+            shape = RoundedCornerShape(10.dp)
+          )
+        }
+      }
+    }
+
+    // Review Items
+    if (filteredReviews.isEmpty()) {
+      item {
+        CyberGlassCard(
+          cornerRadius = 16.dp,
+          contentPadding = 24.dp,
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+          ) {
+            Text(
+              text = if (searchQuery.isNotBlank()) "No community reviews found for '$searchQuery'" else "No reviews found in this filter",
+              fontFamily = SpaceGrotesk,
+              fontWeight = FontWeight.SemiBold,
+              fontSize = 14.sp,
+              color = colors.onSurface
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+              text = "Be the first to submit a review for this domain and help protect the community!",
+              fontFamily = SpaceGrotesk,
+              fontSize = 12.sp,
+              color = colors.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Button(
+              onClick = { showWriteReviewDialog = true },
+              colors = ButtonDefaults.buttonColors(containerColor = CyberCyan),
+              shape = RoundedCornerShape(10.dp)
+            ) {
+              Text("Write Review", color = Color.Black, fontWeight = FontWeight.Bold)
+            }
+          }
+        }
+      }
+    } else {
+      items(
+        count = filteredReviews.size,
+        key = { idx -> filteredReviews[idx].id.ifEmpty { "rev_$idx" } }
+      ) { idx ->
+        val rev = filteredReviews[idx]
+        ReviewCard(
+          review = rev,
+          onHelpfulClick = { onMarkHelpful(rev.id) }
+        )
+      }
+    }
+
+    item {
+      Spacer(modifier = Modifier.height(96.dp))
     }
   }
 }

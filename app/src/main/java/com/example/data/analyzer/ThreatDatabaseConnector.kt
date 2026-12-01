@@ -2,6 +2,8 @@ package com.example.data.analyzer
 
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
@@ -37,23 +39,29 @@ object ThreatDatabaseConnector {
   private const val TAG = "ThreatDbConnector"
 
   private val httpClient = OkHttpClient.Builder()
-    .connectTimeout(10, TimeUnit.SECONDS)
-    .readTimeout(20, TimeUnit.SECONDS)
-    .callTimeout(25, TimeUnit.SECONDS)
+    .connectTimeout(2500, TimeUnit.MILLISECONDS)
+    .readTimeout(3500, TimeUnit.MILLISECONDS)
+    .callTimeout(4500, TimeUnit.MILLISECONDS)
     .build()
 
   suspend fun checkUrl(url: String, host: String): ThreatCheckResult = withContext(Dispatchers.IO) {
-    val phishTankRes = queryPhishTank(url)
-    val urlhausRes = queryUrlhaus(url, host)
-    val vtRes = VirusTotalThreatProvider.fetchThreatReport(url, host)
-    val flagged = phishTankRes.isListed || urlhausRes.isListed || vtRes.isFlagged
+    coroutineScope {
+      val phishTankDeferred = async { queryPhishTank(url) }
+      val urlhausDeferred = async { queryUrlhaus(url, host) }
+      val vtDeferred = async { VirusTotalThreatProvider.fetchThreatReport(url, host) }
 
-    ThreatCheckResult(
-      phishTank = phishTankRes,
-      urlhaus = urlhausRes,
-      virusTotal = vtRes,
-      isFlaggedByAny = flagged
-    )
+      val phishTankRes = phishTankDeferred.await()
+      val urlhausRes = urlhausDeferred.await()
+      val vtRes = vtDeferred.await()
+      val flagged = phishTankRes.isListed || urlhausRes.isListed || vtRes.isFlagged
+
+      ThreatCheckResult(
+        phishTank = phishTankRes,
+        urlhaus = urlhausRes,
+        virusTotal = vtRes,
+        isFlaggedByAny = flagged
+      )
+    }
   }
 
   private fun queryUrlhaus(url: String, host: String): UrlhausResult {

@@ -52,7 +52,7 @@ object TyposquattingDetector {
     
     // Tech & Delivery
     BrandRegistryEntry("apple", "Apple Inc.", listOf("apple.com", "icloud.com"), listOf("apple", "icloud")),
-    BrandRegistryEntry("google", "Google Services", listOf("google.com"), listOf("google")),
+    BrandRegistryEntry("google", "Google Services", listOf("google.com", "gmail.com", "mail.google.com", "accounts.google.com"), listOf("google", "gmail")),
     BrandRegistryEntry("microsoft", "Microsoft", listOf("microsoft.com", "live.com", "outlook.com"), listOf("microsoft", "outlook")),
     BrandRegistryEntry("amazon", "Amazon", listOf("amazon.com", "amazon.in"), listOf("amazon")),
     BrandRegistryEntry("netflix", "Netflix", listOf("netflix.com"), listOf("netflix")),
@@ -72,7 +72,7 @@ object TyposquattingDetector {
   val TOP_LEGITIMATE_DOMAINS = setOf(
     "yahoo.com", "www.yahoo.com", "mail.yahoo.com", "login.yahoo.com", "finance.yahoo.com", "news.yahoo.com", "m.yahoo.com",
     "ebay.com", "m.ebay.com", "ebay.co.uk", "ebay.in", "ebay.de",
-    "google.com", "www.google.com", "accounts.google.com", "mail.google.com",
+    "google.com", "www.google.com", "accounts.google.com", "mail.google.com", "gmail.com", "www.gmail.com",
     "youtube.com", "www.youtube.com", "m.youtube.com",
     "amazon.com", "www.amazon.com", "amazon.in", "www.amazon.in",
     "apple.com", "www.apple.com", "icloud.com",

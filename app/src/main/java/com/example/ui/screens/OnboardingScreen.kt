@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,11 +31,34 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.GppGood
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Radar
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +71,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -53,29 +81,35 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.CyberAmbientBackdrop
+import com.example.ui.components.CyberGlassCard
 import com.example.ui.components.CyberGradientButton
-import com.example.ui.theme.CyberBg
 import com.example.ui.theme.CyberBlue
 import com.example.ui.theme.CyberCard
 import com.example.ui.theme.CyberCyan
 import com.example.ui.theme.CyberPurple
-import com.example.ui.theme.CyberSuccess
 import com.example.ui.theme.CyberTextPrimary
 import com.example.ui.theme.CyberTextSecondary
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.SpaceGrotesk
+import com.example.ui.theme.StatusSafe
+import com.example.ui.theme.StatusSuspicious
+import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
 
 private data class OnboardingPageData(
+  val badge: String,
   val titlePrefix: String,
   val titleAccent: String,
   val description: String,
-  val accentColor: Color
+  val accentColor: Color,
+  val highlights: List<Pair<String, ImageVector>>
 )
 
 @Composable
@@ -83,28 +117,62 @@ fun OnboardingScreen(
   onFinishOnboarding: () -> Unit,
   modifier: Modifier = Modifier
 ) {
-  val pages = listOf(
-    OnboardingPageData(
-      titlePrefix = "Smart Protection\nfor Your ",
-      titleAccent = "Digital Life",
-      description = "AI-powered security that inspects links, messages, and redirects 24/7 to keep you safe.",
-      accentColor = CyberCyan
-    ),
-    OnboardingPageData(
-      titlePrefix = "Zero-Trust Link\n& Domain ",
-      titleAccent = "Forensics",
-      description = "Unmasks multi-hop shorteners, typosquatting brand traps, and credential forms before you tap.",
-      accentColor = CyberBlue
-    ),
-    OnboardingPageData(
-      titlePrefix = "Banking Privacy &\nLive ",
-      titleAccent = "Status Shield",
-      description = "Automatically pauses screen reading inside banking apps while surfacing live security updates.",
-      accentColor = CyberPurple
+  val pages = remember {
+    listOf(
+      OnboardingPageData(
+        badge = "WELCOME • 1 OF 3",
+        titlePrefix = "Smart Protection\nfor Your ",
+        titleAccent = "Digital Life",
+        description = "AI-powered cybersecurity that inspects suspicious SMS, links, and hidden redirects before they ever reach your browser.",
+        accentColor = CyberCyan,
+        highlights = listOf(
+          "Zero-PII Sandbox" to Icons.Default.Security,
+          "Gemini AI Agent" to Icons.Default.AutoAwesome,
+          "24/7 Protection" to Icons.Default.VerifiedUser
+        )
+      ),
+      OnboardingPageData(
+        badge = "INTELLIGENCE • 2 OF 3",
+        titlePrefix = "5 Live Threat\nIntelligence ",
+        titleAccent = "Sources",
+        description = "Every check cross-references VirusTotal (72 vendors), URLhaus, PhishTank, RBI .bank.in registries, and Firebase community reviews in parallel.",
+        accentColor = CyberBlue,
+        highlights = listOf(
+          "VirusTotal (72)" to Icons.Default.Radar,
+          "URLhaus & PhishTank" to Icons.Default.GppGood,
+          "Firebase Reviews DB" to Icons.Default.CloudDone
+        )
+      ),
+      OnboardingPageData(
+        badge = "PRIVACY & TERMS • 3 OF 3",
+        titlePrefix = "Banking Privacy &\nReady to ",
+        titleAccent = "Protect",
+        description = "Automatically pauses screen reading inside banking & UPI apps while redacting personal tokens on-device before external checks.",
+        accentColor = CyberPurple,
+        highlights = listOf(
+          "Banking Privacy Lock" to Icons.Default.Lock,
+          "On-Device Redaction" to Icons.Default.VerifiedUser
+        )
+      )
     )
-  )
+  }
 
   val pagerState = rememberPagerState(pageCount = { pages.size })
+  val coroutineScope = rememberCoroutineScope()
+  var termsAccepted by remember { mutableStateOf(false) }
+  var showTermsError by remember { mutableStateOf(false) }
+  var showFullTermsDialog by remember { mutableStateOf(false) }
+
+  if (showFullTermsDialog) {
+    TermsAndPrivacyDialog(
+      onDismiss = { showFullTermsDialog = false },
+      onAccept = {
+        termsAccepted = true
+        showTermsError = false
+        showFullTermsDialog = false
+      }
+    )
+  }
 
   CyberAmbientBackdrop(modifier = modifier.testTag("onboarding_screen")) {
     Box(
@@ -118,7 +186,7 @@ fun OnboardingScreen(
         modifier = Modifier
           .fillMaxSize()
           .widthIn(max = 560.dp)
-          .padding(horizontal = 24.dp, vertical = 16.dp),
+          .padding(horizontal = 24.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.Start
       ) {
         // Top Brand Row + Skip Pill
@@ -136,110 +204,595 @@ fun OnboardingScreen(
             color = CyberCyan
           )
 
-          Box(
-            modifier = Modifier
-              .clip(CircleShape)
-              .background(CyberCard.copy(alpha = 0.72f))
-              .border(1.dp, Color(0xFF284764), CircleShape)
-              .clickable { onFinishOnboarding() }
-              .padding(horizontal = 18.dp, vertical = 8.dp)
-              .testTag("onboarding_skip_button")
-          ) {
-            Text(
-              text = "Skip",
-              fontFamily = SpaceGrotesk,
-              fontWeight = FontWeight.Medium,
-              fontSize = 13.sp,
-              color = CyberTextPrimary
-            )
+          if (pagerState.currentPage < pages.lastIndex) {
+            Box(
+              modifier = Modifier
+                .defaultMinSize(minHeight = 40.dp)
+                .clip(CircleShape)
+                .background(CyberCard.copy(alpha = 0.72f))
+                .border(1.dp, Color(0xFF284764), CircleShape)
+                .clickable {
+                  coroutineScope.launch {
+                    pagerState.animateScrollToPage(pages.lastIndex)
+                  }
+                }
+                .padding(horizontal = 18.dp, vertical = 8.dp)
+                .testTag("onboarding_skip_button"),
+              contentAlignment = Alignment.Center
+            ) {
+              Text(
+                text = "Skip",
+                fontFamily = SpaceGrotesk,
+                fontWeight = FontWeight.Medium,
+                fontSize = 13.sp,
+                color = CyberTextPrimary
+              )
+            }
+          } else {
+            Box(
+              modifier = Modifier
+                .clip(CircleShape)
+                .background(StatusSafe.copy(alpha = 0.14f))
+                .border(1.dp, StatusSafe.copy(alpha = 0.4f), CircleShape)
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+              Text(
+                text = "Final Step",
+                fontFamily = JetBrainsMono,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                color = StatusSafe
+              )
+            }
           }
         }
 
-        // Hero Shield Illustration + Pager
-        Box(
+        // Main Pager Content (3 distinct pages)
+        HorizontalPager(
+          state = pagerState,
           modifier = Modifier
             .fillMaxWidth()
-            .weight(1f),
-          contentAlignment = Alignment.Center
-        ) {
-          FuturisticCircuitShieldArtwork(
-            activeAccent = pages[pagerState.currentPage].accentColor,
+            .weight(1f)
+        ) { pageIndex ->
+          val page = pages[pageIndex]
+          Column(
             modifier = Modifier
-              .fillMaxWidth()
-              .height(340.dp)
+              .fillMaxSize()
+              .verticalScroll(rememberScrollState())
+              .padding(top = 8.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+          ) {
+            // Distinct Hero Visual per page
+            Box(
+              modifier = Modifier
+                .fillMaxWidth()
+                .height(250.dp),
+              contentAlignment = Alignment.Center
+            ) {
+              when (pageIndex) {
+                0 -> FuturisticCircuitShieldArtwork(
+                  activeAccent = page.accentColor,
+                  modifier = Modifier.fillMaxSize()
+                )
+                1 -> MultiSourceRadarArtwork(
+                  activeAccent = page.accentColor,
+                  modifier = Modifier.fillMaxSize()
+                )
+                else -> PrivacyShieldCoreArtwork(
+                  activeAccent = page.accentColor,
+                  modifier = Modifier.fillMaxSize()
+                )
+              }
+            }
+
+            Column(modifier = Modifier.fillMaxWidth()) {
+              Box(
+                modifier = Modifier
+                  .clip(RoundedCornerShape(8.dp))
+                  .background(page.accentColor.copy(alpha = 0.14f))
+                  .border(1.dp, page.accentColor.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                  .padding(horizontal = 10.dp, vertical = 4.dp)
+              ) {
+                Text(
+                  text = page.badge,
+                  fontFamily = JetBrainsMono,
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 10.sp,
+                  color = page.accentColor
+                )
+              }
+
+              Spacer(modifier = Modifier.height(10.dp))
+
+              Text(
+                text = buildAnnotatedString {
+                  withStyle(SpanStyle(color = CyberTextPrimary)) {
+                    append(page.titlePrefix)
+                  }
+                  withStyle(SpanStyle(color = page.accentColor)) {
+                    append(page.titleAccent)
+                  }
+                },
+                fontFamily = SpaceGrotesk,
+                fontWeight = FontWeight.Bold,
+                fontSize = 28.sp,
+                lineHeight = 34.sp
+              )
+
+              Spacer(modifier = Modifier.height(10.dp))
+
+              Text(
+                text = page.description,
+                fontFamily = SpaceGrotesk,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = CyberTextSecondary
+              )
+
+              Spacer(modifier = Modifier.height(14.dp))
+
+              WrapChipsRow(
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 8.dp
+              ) {
+                page.highlights.forEach { (label, icon) ->
+                  Row(
+                    modifier = Modifier
+                      .clip(RoundedCornerShape(10.dp))
+                      .background(CyberCard.copy(alpha = 0.78f))
+                      .border(1.dp, page.accentColor.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
+                      .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Icon(
+                      imageVector = icon,
+                      contentDescription = null,
+                      tint = page.accentColor,
+                      modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                      text = label,
+                      fontFamily = SpaceGrotesk,
+                      fontWeight = FontWeight.SemiBold,
+                      fontSize = 11.sp,
+                      color = CyberTextPrimary
+                    )
+                  }
+                }
+              }
+
+              // Accept Terms & Conditions Checkbox Card on Final Page
+              if (pageIndex == pages.lastIndex) {
+                Spacer(modifier = Modifier.height(16.dp))
+                TermsAcceptanceCard(
+                  checked = termsAccepted,
+                  showError = showTermsError,
+                  onCheckedChange = { checked ->
+                    termsAccepted = checked
+                    if (checked) showTermsError = false
+                  },
+                  onReadTermsClick = { showFullTermsDialog = true }
+                )
+              }
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Interactive Pagination Indicators
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            pages.forEachIndexed { index, page ->
+              val selected = pagerState.currentPage == index
+              val width by animateDpAsState(
+                targetValue = if (selected) 28.dp else 10.dp,
+                label = "dot_width"
+              )
+              Box(
+                modifier = Modifier
+                  .width(width)
+                  .height(6.dp)
+                  .clip(CircleShape)
+                  .background(if (selected) page.accentColor else Color(0xFF28425B))
+                  .clickable {
+                    coroutineScope.launch {
+                      pagerState.animateScrollToPage(index)
+                    }
+                  }
+              )
+            }
+          }
+
+          Text(
+            text = "${pagerState.currentPage + 1} / ${pages.size}",
+            fontFamily = JetBrainsMono,
+            fontSize = 11.sp,
+            color = CyberTextSecondary
           )
         }
 
-        // Slide Headline + Supporting Copy Pager
-        HorizontalPager(
-          state = pagerState,
-          modifier = Modifier.fillMaxWidth()
-        ) { pageIndex ->
-          val page = pages[pageIndex]
-          Column(modifier = Modifier.fillMaxWidth()) {
-            Text(
-              text = buildAnnotatedString {
-                withStyle(SpanStyle(color = CyberTextPrimary)) {
-                  append(page.titlePrefix)
-                }
-                withStyle(SpanStyle(color = page.accentColor)) {
-                  append(page.titleAccent)
-                }
-              },
-              fontFamily = SpaceGrotesk,
-              fontWeight = FontWeight.Bold,
-              fontSize = 31.sp,
-              lineHeight = 38.sp
-            )
+        Spacer(modifier = Modifier.height(16.dp))
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Text(
-              text = page.description,
-              fontFamily = SpaceGrotesk,
-              fontSize = 14.sp,
-              lineHeight = 21.sp,
-              color = CyberTextSecondary
-            )
-          }
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Pagination Indicators
+        // Bottom Navigation CTA Row
         Row(
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
           verticalAlignment = Alignment.CenterVertically
         ) {
-          pages.forEachIndexed { index, _ ->
-            val selected = pagerState.currentPage == index
-            val width by animateDpAsState(
-              targetValue = if (selected) 26.dp else 10.dp,
-              label = "dot_width"
-            )
-            Box(
+          if (pagerState.currentPage > 0) {
+            OutlinedButton(
+              onClick = {
+                coroutineScope.launch {
+                  pagerState.animateScrollToPage(pagerState.currentPage - 1)
+                }
+              },
+              shape = CircleShape,
               modifier = Modifier
-                .width(width)
-                .height(5.dp)
-                .clip(CircleShape)
-                .background(if (selected) CyberCyan else Color(0xFF28425B))
+                .height(54.dp)
+                .testTag("onboarding_back_button")
+            ) {
+              Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Previous page",
+                tint = CyberTextPrimary,
+                modifier = Modifier.size(18.dp)
+              )
+            }
+          }
+
+          if (pagerState.currentPage < pages.lastIndex) {
+            CyberGradientButton(
+              text = "Continue",
+              icon = Icons.AutoMirrored.Filled.ArrowForward,
+              onClick = {
+                coroutineScope.launch {
+                  pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                }
+              },
+              modifier = Modifier
+                .weight(1f)
+                .testTag("onboarding_next_button"),
+              height = 54.dp
+            )
+          } else {
+            CyberGradientButton(
+              text = "Get Started",
+              onClick = {
+                if (termsAccepted) {
+                  onFinishOnboarding()
+                } else {
+                  showTermsError = true
+                }
+              },
+              modifier = Modifier
+                .weight(1f)
+                .testTag("onboarding_get_started_button"),
+              height = 54.dp
             )
           }
         }
 
-        Spacer(modifier = Modifier.height(26.dp))
+        Spacer(modifier = Modifier.height(6.dp))
+      }
+    }
+  }
+}
 
-        // Cyan-to-Purple Gradient Get Started CTA Button
-        CyberGradientButton(
-          text = "Get Started",
-          onClick = onFinishOnboarding,
-          modifier = Modifier
-            .fillMaxWidth()
-            .testTag("onboarding_get_started_button"),
-          height = 56.dp
+@Composable
+private fun TermsAcceptanceCard(
+  checked: Boolean,
+  showError: Boolean,
+  onCheckedChange: (Boolean) -> Unit,
+  onReadTermsClick: () -> Unit
+) {
+  val borderColor = when {
+    showError && !checked -> StatusSuspicious
+    checked -> StatusSafe.copy(alpha = 0.6f)
+    else -> Color(0xFF284764)
+  }
+
+  Column(
+    modifier = Modifier
+      .fillMaxWidth()
+      .clip(RoundedCornerShape(16.dp))
+      .background(CyberCard.copy(alpha = 0.85f))
+      .border(1.dp, borderColor, RoundedCornerShape(16.dp))
+      .padding(horizontal = 12.dp, vertical = 10.dp)
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .defaultMinSize(minHeight = 48.dp)
+        .clip(RoundedCornerShape(10.dp))
+        .clickable { onCheckedChange(!checked) }
+        .padding(end = 4.dp)
+        .testTag("onboarding_terms_row"),
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      Checkbox(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        colors = CheckboxDefaults.colors(
+          checkedColor = CyberCyan,
+          uncheckedColor = if (showError) StatusSuspicious else CyberTextSecondary,
+          checkmarkColor = Color(0xFF041322)
+        ),
+        modifier = Modifier.testTag("onboarding_terms_checkbox")
+      )
+      Spacer(modifier = Modifier.width(6.dp))
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = "I accept the Terms & Conditions and Privacy Policy",
+          fontFamily = SpaceGrotesk,
+          fontWeight = FontWeight.SemiBold,
+          fontSize = 13.sp,
+          color = CyberTextPrimary,
+          lineHeight = 17.sp
         )
+        Text(
+          text = "Zero-PII link redaction • You control optional background & banking shields",
+          fontFamily = SpaceGrotesk,
+          fontSize = 11.sp,
+          color = CyberTextSecondary,
+          lineHeight = 15.sp
+        )
+      }
+    }
 
-        Spacer(modifier = Modifier.height(8.dp))
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(start = 12.dp, top = 2.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      Text(
+        text = "Read full Terms & Privacy Policy →",
+        fontFamily = SpaceGrotesk,
+        fontWeight = FontWeight.Bold,
+        fontSize = 12.sp,
+        color = CyberCyan,
+        textDecoration = TextDecoration.Underline,
+        modifier = Modifier
+          .clip(RoundedCornerShape(6.dp))
+          .clickable(onClick = onReadTermsClick)
+          .padding(vertical = 4.dp)
+          .testTag("onboarding_read_terms_button")
+      )
+    }
+
+    AnimatedVisibility(visible = showError && !checked) {
+      Text(
+        text = "Please check the box above to accept Terms & Conditions before continuing.",
+        fontFamily = SpaceGrotesk,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 11.sp,
+        color = StatusSuspicious,
+        modifier = Modifier.padding(start = 12.dp, top = 4.dp)
+      )
+    }
+  }
+}
+
+@Composable
+private fun TermsAndPrivacyDialog(
+  onDismiss: () -> Unit,
+  onAccept: () -> Unit
+) {
+  val colors = MaterialTheme.colorScheme
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = {
+      Text(
+        text = "Terms & Privacy Policy",
+        fontFamily = SpaceGrotesk,
+        fontWeight = FontWeight.Bold,
+        fontSize = 18.sp,
+        color = colors.onSurface
+      )
+    },
+    text = {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+      ) {
+        Text(
+          text = "1. Zero-PII Link & Message Analysis",
+          fontFamily = SpaceGrotesk,
+          fontWeight = FontWeight.Bold,
+          fontSize = 13.sp,
+          color = CyberCyan
+        )
+        Text(
+          text = "ScamShield 360 strips personal query parameters, phone numbers, and tokens on-device when Privacy Mode is enabled before checking external threat intelligence feeds (VirusTotal, URLhaus, PhishTank, and Gemini AI).",
+          fontFamily = SpaceGrotesk,
+          fontSize = 12.sp,
+          color = colors.onSurfaceVariant,
+          lineHeight = 17.sp
+        )
+        Text(
+          text = "2. Optional Accessibility & Banking Shield",
+          fontFamily = SpaceGrotesk,
+          fontWeight = FontWeight.Bold,
+          fontSize = 13.sp,
+          color = CyberCyan
+        )
+        Text(
+          text = "Proactive Screen Auto-Guard only inspects visible URLs when explicitly enabled by you in Android Accessibility Settings and automatically pauses inside banking and UPI apps.",
+          fontFamily = SpaceGrotesk,
+          fontSize = 12.sp,
+          color = colors.onSurfaceVariant,
+          lineHeight = 17.sp
+        )
+        Text(
+          text = "3. Firebase Community Website Reviews",
+          fontFamily = SpaceGrotesk,
+          fontWeight = FontWeight.Bold,
+          fontSize = 13.sp,
+          color = CyberCyan
+        )
+        Text(
+          text = "Website reviews you publish while signed in with Google are stored in Firebase Firestore to help warn other users about phishing domains. ScamShield provides automated risk indicators as decision support and does not guarantee absolute immunity.",
+          fontFamily = SpaceGrotesk,
+          fontSize = 12.sp,
+          color = colors.onSurfaceVariant,
+          lineHeight = 17.sp
+        )
+      }
+    },
+    confirmButton = {
+      TextButton(onClick = onAccept) {
+        Text("Accept & Close", fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, color = CyberCyan)
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) {
+        Text("Close", fontFamily = SpaceGrotesk, color = colors.onSurfaceVariant)
+      }
+    },
+    containerColor = colors.surface,
+    shape = RoundedCornerShape(20.dp)
+  )
+}
+
+@Composable
+private fun MultiSourceRadarArtwork(
+  activeAccent: Color,
+  modifier: Modifier = Modifier
+) {
+  val infiniteTransition = rememberInfiniteTransition(label = "radar_pulse")
+  val sweepAngle by infiniteTransition.animateFloat(
+    initialValue = 0f,
+    targetValue = 360f,
+    animationSpec = infiniteRepeatable(
+      animation = tween(3600, easing = FastOutSlowInEasing),
+      repeatMode = RepeatMode.Restart
+    ),
+    label = "sweep"
+  )
+
+  Box(modifier = modifier, contentAlignment = Alignment.Center) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val cx = size.width / 2f
+      val cy = size.height / 2f
+      val maxR = size.minDimension * 0.42f
+
+      drawCircle(
+        brush = Brush.radialGradient(
+          colors = listOf(activeAccent.copy(alpha = 0.22f), Color.Transparent),
+          center = Offset(cx, cy),
+          radius = maxR * 1.2f
+        ),
+        radius = maxR * 1.2f,
+        center = Offset(cx, cy)
+      )
+
+      listOf(0.35f, 0.65f, 0.95f).forEach { factor ->
+        drawCircle(
+          color = activeAccent.copy(alpha = 0.35f),
+          radius = maxR * factor,
+          center = Offset(cx, cy),
+          style = Stroke(width = 1.5.dp.toPx())
+        )
+      }
+
+      val nodeAngles = listOf(18.0, 90.0, 162.0, 234.0, 306.0)
+      nodeAngles.forEachIndexed { idx, deg ->
+        val rad = Math.toRadians(deg + sweepAngle * 0.12)
+        val nr = maxR * 0.85f
+        val pt = Offset(cx + (nr * cos(rad)).toFloat(), cy + (nr * sin(rad)).toFloat())
+        drawLine(
+          color = activeAccent.copy(alpha = 0.45f),
+          start = Offset(cx, cy),
+          end = pt,
+          strokeWidth = 1.5.dp.toPx()
+        )
+        drawCircle(
+          color = if (idx % 2 == 0) CyberCyan else CyberPurple,
+          radius = 7.dp.toPx(),
+          center = pt
+        )
+        drawCircle(
+          color = Color(0xFF071426),
+          radius = 3.dp.toPx(),
+          center = pt
+        )
+      }
+
+      drawCircle(
+        brush = Brush.linearGradient(listOf(CyberCyan, CyberBlue)),
+        radius = 18.dp.toPx(),
+        center = Offset(cx, cy)
+      )
+    }
+
+    Icon(
+      imageVector = Icons.Default.Radar,
+      contentDescription = null,
+      tint = Color.White,
+      modifier = Modifier.size(20.dp)
+    )
+  }
+}
+
+@Composable
+private fun PrivacyShieldCoreArtwork(
+  activeAccent: Color,
+  modifier: Modifier = Modifier
+) {
+  Box(modifier = modifier, contentAlignment = Alignment.Center) {
+    CyberGlassCard(
+      cornerRadius = 24.dp,
+      glowAccent = activeAccent.copy(alpha = 0.55f),
+      contentPadding = 20.dp,
+      modifier = Modifier
+        .fillMaxWidth(0.86f)
+    ) {
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+      ) {
+        Box(
+          modifier = Modifier
+            .size(56.dp)
+            .clip(CircleShape)
+            .background(activeAccent.copy(alpha = 0.18f))
+            .border(1.5.dp, activeAccent.copy(alpha = 0.6f), CircleShape),
+          contentAlignment = Alignment.Center
+        ) {
+          Icon(
+            imageVector = Icons.Default.Lock,
+            contentDescription = null,
+            tint = CyberCyan,
+            modifier = Modifier.size(28.dp)
+          )
+        }
+        Text(
+          text = "ZERO-PII PRIVACY VAULT",
+          fontFamily = JetBrainsMono,
+          fontWeight = FontWeight.Bold,
+          fontSize = 11.sp,
+          color = CyberCyan
+        )
+        Text(
+          text = "Sensitive tokens redacted on-device.\nBanking & UPI screens stay strictly private.",
+          fontFamily = SpaceGrotesk,
+          fontSize = 12.sp,
+          color = CyberTextSecondary,
+          lineHeight = 16.sp
+        )
       }
     }
   }
@@ -273,17 +826,14 @@ private fun FuturisticCircuitShieldArtwork(
     "1 00 01 100101 00 100101 0",
     "01 100101 001101 00 01 100",
     "00 100101 001101 00 01 1001",
-    "100101 00 01 100101 001101",
-    "01 00 100101 00 01 100101",
-    "001101 00 01 100101 0011",
-    "01 100101 00 01 100101"
+    "100101 00 01 100101 001101"
   )
 
   Canvas(modifier = modifier) {
     val cx = size.width / 2f
     val cy = size.height / 2f
-    val shieldW = size.minDimension * 0.50f
-    val shieldH = size.minDimension * 0.56f
+    val shieldW = size.minDimension * 0.54f
+    val shieldH = size.minDimension * 0.62f
 
     // Radial halo glow behind shield
     drawCircle(
@@ -301,7 +851,7 @@ private fun FuturisticCircuitShieldArtwork(
     )
 
     // Radiating PCB circuit traces + terminal nodes around shield perimeter
-    val rayCount = 28
+    val rayCount = 24
     for (i in 0 until rayCount) {
       val angle = (i.toDouble() / rayCount) * (2.0 * Math.PI)
       val innerR = shieldW * 0.52f
@@ -332,11 +882,10 @@ private fun FuturisticCircuitShieldArtwork(
       drawPath(
         path = tracePath,
         color = activeAccent.copy(alpha = traceAlpha),
-        style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
       )
 
-      // Terminal circle node
-      val nodeRadius = if (i % 3 == 0) 3.2.dp.toPx() else 2.2.dp.toPx()
+      val nodeRadius = if (i % 3 == 0) 3.dp.toPx() else 2.dp.toPx()
       drawCircle(
         color = if (i % 4 == 0) activeAccent else CyberBlue.copy(alpha = 0.85f),
         radius = nodeRadius,
@@ -373,7 +922,6 @@ private fun FuturisticCircuitShieldArtwork(
       close()
     }
 
-    // Translucent glass fill inside shield
     drawPath(
       path = shieldPath,
       brush = Brush.verticalGradient(
@@ -387,16 +935,15 @@ private fun FuturisticCircuitShieldArtwork(
       )
     )
 
-    // Binary matrix texture clipped cleanly inside shield shape
     clipPath(shieldPath) {
       binaryLines.forEachIndexed { rowIdx, line ->
-        val yPos = top + 10.dp.toPx() + rowIdx * 13.dp.toPx()
+        val yPos = top + 10.dp.toPx() + rowIdx * 12.dp.toPx()
         val measured = textMeasurer.measure(
           text = line,
           style = TextStyle(
             fontFamily = JetBrainsMono,
             fontWeight = FontWeight.Medium,
-            fontSize = 10.sp,
+            fontSize = 9.sp,
             color = CyberCyan.copy(alpha = 0.55f - (rowIdx % 3) * 0.12f)
           )
         )
@@ -407,16 +954,14 @@ private fun FuturisticCircuitShieldArtwork(
       }
     }
 
-    // Crisp neon shield outline
     drawPath(
       path = shieldPath,
       brush = Brush.linearGradient(
         colors = listOf(CyberCyan, CyberBlue, CyberCyan.copy(alpha = 0.7f))
       ),
-      style = Stroke(width = 2.4.dp.toPx(), join = StrokeJoin.Round)
+      style = Stroke(width = 2.2.dp.toPx(), join = StrokeJoin.Round)
     )
 
-    // Central Keyhole Silhouette (reproducing reference shield core)
     val keyholeCenterY = cy - shieldH * 0.05f
     val circleRadius = shieldW * 0.14f
     val keyholePath = Path().apply {
@@ -435,10 +980,7 @@ private fun FuturisticCircuitShieldArtwork(
       close()
     }
 
-    drawPath(
-      path = keyholePath,
-      color = Color(0xFF040D1B)
-    )
+    drawPath(path = keyholePath, color = Color(0xFF040D1B))
     drawPath(
       path = keyholePath,
       color = CyberCyan.copy(alpha = 0.85f),
@@ -446,3 +988,72 @@ private fun FuturisticCircuitShieldArtwork(
     )
   }
 }
+
+@Composable
+private fun WrapChipsRow(
+  horizontalSpacing: Dp,
+  verticalSpacing: Dp,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit
+) {
+  Layout(
+    content = content,
+    modifier = modifier
+  ) { measurables, constraints ->
+    val hSpacePx = horizontalSpacing.roundToPx()
+    val vSpacePx = verticalSpacing.roundToPx()
+    val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+    val maxLineWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
+
+    val rows = mutableListOf<List<Placeable>>()
+    val rowHeights = mutableListOf<Int>()
+    var currentRow = mutableListOf<Placeable>()
+    var currentRowWidth = 0
+    var currentRowHeight = 0
+    var maxUsedWidth = 0
+
+    for (measurable in measurables) {
+      val placeable = measurable.measure(childConstraints)
+      val nextWidth = if (currentRow.isEmpty()) placeable.width else currentRowWidth + hSpacePx + placeable.width
+      if (currentRow.isNotEmpty() && nextWidth > maxLineWidth) {
+        rows.add(currentRow)
+        rowHeights.add(currentRowHeight)
+        maxUsedWidth = maxOf(maxUsedWidth, currentRowWidth)
+        currentRow = mutableListOf(placeable)
+        currentRowWidth = placeable.width
+        currentRowHeight = placeable.height
+      } else {
+        currentRow.add(placeable)
+        currentRowWidth = nextWidth
+        currentRowHeight = maxOf(currentRowHeight, placeable.height)
+      }
+    }
+    if (currentRow.isNotEmpty()) {
+      rows.add(currentRow)
+      rowHeights.add(currentRowHeight)
+      maxUsedWidth = maxOf(maxUsedWidth, currentRowWidth)
+    }
+
+    val totalHeight = if (rowHeights.isEmpty()) {
+      0
+    } else {
+      rowHeights.sum() + (rowHeights.size - 1) * vSpacePx
+    }
+    val layoutWidth = maxUsedWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
+    val layoutHeight = totalHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
+
+    layout(layoutWidth, layoutHeight) {
+      var y = 0
+      rows.forEachIndexed { rowIndex, row ->
+        var x = 0
+        val rowHeight = rowHeights[rowIndex]
+        for (placeable in row) {
+          placeable.placeRelative(x = x, y = y + (rowHeight - placeable.height) / 2)
+          x += placeable.width + hSpacePx
+        }
+        y += rowHeight + vSpacePx
+      }
+    }
+  }
+}
+

@@ -48,8 +48,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.credentials.CredentialManager
 import com.example.security.BiometricAuthHelper
 import com.example.security.BiometricAvailability
+import com.example.security.GoogleAuthHelper
 import com.example.security.configureAppCheck
 import com.example.ui.ScamShieldApp
 import com.example.ui.ScamShieldViewModel
@@ -124,6 +126,13 @@ class MainActivity : FragmentActivity() {
           // Pre-Android 13 permissions are granted at install time
           viewModel.onNotificationPermissionResult(true, this@MainActivity)
         }
+        val credentialManager = CredentialManager.create(this@MainActivity)
+        GoogleAuthHelper.attemptAutoSignIn(
+          context = this@MainActivity,
+          credentialManager = credentialManager,
+          scope = this,
+          onAuthSuccess = { viewModel.refreshCurrentUser() }
+        )
       }
 
       LaunchedEffect(isBiometricLockEnabled, isAppUnlocked) {
@@ -148,6 +157,10 @@ class MainActivity : FragmentActivity() {
   override fun onResume() {
     super.onResume()
     viewModel.refreshPermissions(this)
+    try {
+      val notificationManager = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+      notificationManager?.cancel(com.example.service.NotificationHelper.AUTO_ALERT_NOTIFICATION_ID)
+    } catch (_: Exception) {}
   }
 
   override fun onStop() {
