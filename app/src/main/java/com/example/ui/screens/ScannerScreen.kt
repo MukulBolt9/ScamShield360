@@ -683,6 +683,13 @@ private fun IntelligenceSourcesCard(
         accent = CyberBlue
       ),
       IntelSourceEntry(
+        shortName = "ML GBC (30 Feat)",
+        fullName = "Phishing-URL-Detection ML Classifier",
+        description = "vaibhavbichave/Phishing-URL-Detection 100-tree GradientBoostingClassifier scoring 30 URL, DNS & HTML structure features on-device.",
+        icon = Icons.Default.AutoAwesome,
+        accent = adaptiveCyan(isDark)
+      ),
+      IntelSourceEntry(
         shortName = "Gemini AI & DoH",
         fullName = "Gemini 3.8 AI Agent, ipwho.is & DoH",
         description = "Inspects Google DoH DNS, ASN routing, redirect hops, HTML forms & social engineering cues.",
@@ -722,7 +729,7 @@ private fun IntelligenceSourcesCard(
             color = colors.onSurface
           )
           Text(
-            text = "5 live verification sources queried in parallel",
+            text = "6 live verification & ML sources queried in parallel",
             fontFamily = SpaceGrotesk,
             fontSize = 11.sp,
             color = colors.onSurfaceVariant

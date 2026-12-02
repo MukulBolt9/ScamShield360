@@ -126,14 +126,29 @@ object SafeAnalysisEngine {
       )
     }
 
-    // 3. Multi-Layer Threat Scoring & Multi-Source Evidence Reasoning
+    // 3. On-Device Phishing-URL-Detection GBC ML Model (30 UCI URL + DNS + HTML features)
+    val mlResult = if (cleanUrl.isNotBlank()) {
+      PhishingUrlDetectionEngine.classifyUrl(
+        url = cleanUrl,
+        rawHtml = probeResult.rawHtmlSnippet,
+        redirectCount = probeResult.redirectHops.size,
+        dnsResolved = probeResult.dnsResolved,
+        resolvedIp = probeResult.resolvedIp,
+        domainAgeDays = threatDbResult.urlscan.domainAgeDays,
+        urlscanScanCount = threatDbResult.urlscan.scanCount,
+        isTopLegitimateDomain = isTopDomain
+      )
+    } else null
+
+    // 4. Multi-Layer Threat Scoring & Multi-Source Evidence Reasoning
     val synthesis = synthesizeThreatIntelligence(
       message = inputMessage,
       url = cleanUrl,
       domainAnalysis = domainAnalysis,
       probe = probeResult,
       threatDb = threatDbResult,
-      communitySummary = communitySummary
+      communitySummary = communitySummary,
+      mlResult = mlResult
     )
 
     // Calculate Heuristic Score from multi-source evidence
@@ -143,7 +158,7 @@ object SafeAnalysisEngine {
     val combinedFindings = synthesis.findings.toMutableList()
     var geminiHeadline: String? = null
 
-    // 4. Gemini AI Scam-Detection Agent (skip AI latency for clearly verified clean top domains)
+    // 5. Gemini AI Scam-Detection Agent (skip AI latency for clearly verified clean top domains)
     val shouldRunGemini = (cleanUrl.isNotBlank() || inputMessage.isNotBlank()) && (!isTopDomain || hasUrgencyQuick)
     if (shouldRunGemini) {
       onStageProgress?.invoke("Evaluating Gemini AI security verdict...")
@@ -152,7 +167,10 @@ object SafeAnalysisEngine {
       } else {
         probeResult.redirectHops.joinToString(" -> ") { "${it.statusCode} ${it.toUrl}" }
       }
-      val feedSummary = "PhishingFeeds=${threatDbResult.phishTank.summaryText}; URLhaus=${threatDbResult.urlhaus.summaryText}; urlscan=${threatDbResult.urlscan.summaryText}"
+      val mlSummaryText = mlResult?.let {
+        "ML_GBC=${if (it.predictedClass == -1) "PHISHING" else "CLEAN"}(${it.phishingScore}%)"
+      } ?: "ML_GBC=N/A"
+      val feedSummary = "PhishingFeeds=${threatDbResult.phishTank.summaryText}; URLhaus=${threatDbResult.urlhaus.summaryText}; urlscan=${threatDbResult.urlscan.summaryText}; $mlSummaryText"
 
       val aiResult = GeminiScamAgent.evaluateUrlWithAgent(
         userMessage = inputMessage,
@@ -457,15 +475,33 @@ object SafeAnalysisEngine {
       )
     }
 
-    // 4. Live Threat APIs (OpenPhish, Phishing Army, urlscan.io, VirusTotal, URLhaus)
+    // 4. Live Threat APIs (OpenPhish, Phishing Army, urlscan.io, VirusTotal, URLhaus) + ML GBC Model
     val threatDbResult = ThreatDatabaseConnector.checkUrl(cleanUrl, host)
+    val mlResult = PhishingUrlDetectionEngine.classifyUrl(
+      url = cleanUrl,
+      redirectCount = if (wasUnshortened) 1 else 0,
+      dnsResolved = true,
+      domainAgeDays = threatDbResult.urlscan.domainAgeDays,
+      urlscanScanCount = threatDbResult.urlscan.scanCount,
+      isTopLegitimateDomain = false
+    )
+
     val isMaliciousInApi = threatDbResult.virusTotal.maliciousCount >= 2 ||
       threatDbResult.phishTank.isListed ||
       threatDbResult.urlhaus.isListed ||
       threatDbResult.urlscan.maliciousVerdict
+    val isHighConfidenceMlPhish = mlResult.modelReady &&
+      mlResult.predictedClass == -1 &&
+      mlResult.phishingScore >= 75 &&
+      mlResult.triggeredIndicators.size >= 2
 
-    if (isMaliciousInApi) {
-      val score = 90
+    if (isMaliciousInApi || isHighConfidenceMlPhish) {
+      val score = maxOf(90, mlResult.phishingScore)
+      val reasonSummary = if (isMaliciousInApi) {
+        "${threatDbResult.phishTank.summaryText} • ${threatDbResult.urlscan.summaryText}"
+      } else {
+        "On-device Phishing-URL-Detection ML classified this link as ${mlResult.phishingScore}% phishing risk (${mlResult.triggeredIndicators.take(3).joinToString(", ")})."
+      }
       return@withContext ThreatAnalysisResult(
         id = UUID.randomUUID().toString(),
         timestamp = System.currentTimeMillis(),
@@ -473,14 +509,14 @@ object SafeAnalysisEngine {
         inputUrl = cleanUrl,
         overallScore = score,
         threatLevel = ThreatLevel.DANGER,
-        verdictTitle = "Confirmed Malicious in Threat Feeds",
-        verdictSummary = "${threatDbResult.phishTank.summaryText} • ${threatDbResult.urlscan.summaryText}",
-        attackVector = "Blacklisted Web Threat",
-        layerScores = LayerScores(0, 90, 88, 90),
+        verdictTitle = if (isMaliciousInApi) "Confirmed Malicious in Threat Feeds" else "ML Phishing Detector Alert (${mlResult.phishingScore}%)",
+        verdictSummary = reasonSummary,
+        attackVector = if (isMaliciousInApi) "Blacklisted Web Threat" else "ML Pattern Phishing ($host)",
+        layerScores = LayerScores(0, score, 88, 90),
         aiFindings = listOf(
           AiFinding(
-            title = "Live Threat Feed Blacklist Match",
-            description = "${threatDbResult.phishTank.summaryText}; ${threatDbResult.virusTotal.summaryText}; ${threatDbResult.urlscan.summaryText}",
+            title = if (isMaliciousInApi) "Live Threat Feed & ML Blacklist Match" else "Phishing-URL-Detection ML Detection",
+            description = "${threatDbResult.phishTank.summaryText}; ${threatDbResult.urlscan.summaryText}; GBC ML=${mlResult.phishingScore}% risk",
             severity = FindingSeverity.CRITICAL,
             category = "Threat Feed"
           )
@@ -494,14 +530,33 @@ object SafeAnalysisEngine {
         identityConsistency = null,
         isPrivacyModeActive = true,
         isLiveProbed = wasUnshortened,
-        rawTelemetry = "Live API confirmed threat"
+        rawTelemetry = "Live API + ML confirmed threat (ml=${mlResult.phishingScore}%)"
       )
     }
 
     val isFreshSuspicious = domainAnalysis.riskScore >= 40 ||
+      (mlResult.modelReady && mlResult.predictedClass == -1 && mlResult.phishingScore >= 55) ||
       (threatDbResult.urlscan.domainAgeDays != null && threatDbResult.urlscan.domainAgeDays < 14 && domainAnalysis.riskScore >= 25)
     if (isFreshSuspicious) {
-      val warnScore = maxOf(domainAnalysis.riskScore, 55)
+      val warnScore = maxOf(domainAnalysis.riskScore, mlResult.phishingScore.coerceAtMost(69), 55)
+      val findingsList = domainAnalysis.redFlags.map { flag ->
+        AiFinding(
+          title = "Real-Time Risk Signal",
+          description = flag,
+          severity = FindingSeverity.HIGH,
+          category = "Link"
+        )
+      }.toMutableList()
+      if (mlResult.modelReady && mlResult.predictedClass == -1) {
+        findingsList.add(
+          AiFinding(
+            title = "ML Phishing Signal (${mlResult.phishingScore}%)",
+            description = "Phishing-URL-Detection ML triggered: ${mlResult.triggeredIndicators.take(3).joinToString(", ")}",
+            severity = FindingSeverity.HIGH,
+            category = "ML Classifier"
+          )
+        )
+      }
       return@withContext ThreatAnalysisResult(
         id = UUID.randomUUID().toString(),
         timestamp = System.currentTimeMillis(),
@@ -511,17 +566,10 @@ object SafeAnalysisEngine {
         threatLevel = ThreatLevel.SUSPICIOUS,
         verdictTitle = "Suspicious Unverified Domain",
         verdictSummary = domainAnalysis.redFlags.firstOrNull()
-          ?: "Newly registered or anomalous domain detected (${threatDbResult.urlscan.summaryText}).",
+          ?: "Phishing-URL-Detection ML & urlscan.io flagged suspicious anomalies (${mlResult.phishingScore}% risk).",
         attackVector = "Suspicious Link ($host)",
         layerScores = LayerScores(0, warnScore, 45, 50),
-        aiFindings = domainAnalysis.redFlags.map { flag ->
-          AiFinding(
-            title = "Real-Time Risk Signal",
-            description = flag,
-            severity = FindingSeverity.HIGH,
-            category = "Link"
-          )
-        },
+        aiFindings = findingsList,
         infrastructurePath = emptyList(),
         redirectChain = emptyList(),
         predictedAttackPath = emptyList(),
@@ -531,7 +579,7 @@ object SafeAnalysisEngine {
         identityConsistency = null,
         isPrivacyModeActive = true,
         isLiveProbed = false,
-        rawTelemetry = "Real-time suspicious heuristic"
+        rawTelemetry = "Real-time suspicious heuristic + ML"
       )
     }
 
@@ -540,16 +588,16 @@ object SafeAnalysisEngine {
       timestamp = System.currentTimeMillis(),
       inputMessage = "",
       inputUrl = cleanUrl,
-      overallScore = 10,
+      overallScore = maxOf(10, mlResult.phishingScore.coerceAtMost(24)),
       threatLevel = ThreatLevel.SAFE,
-      verdictTitle = "Clean in Live Threat Feeds",
-      verdictSummary = "Checked across OpenPhish, Phishing Army, urlscan.io & heuristics with 0 detections.",
+      verdictTitle = "Clean in Live Feeds & ML Classifier",
+      verdictSummary = "Checked across OpenPhish, Phishing Army, urlscan.io & Phishing-URL-Detection ML (${mlResult.phishingScore}% risk).",
       attackVector = "Unlisted / Clean",
       layerScores = LayerScores(0, 10, 10, 10),
       aiFindings = listOf(
         AiFinding(
-          title = "Clean Reputation in Live Threat Feeds",
-          description = "${threatDbResult.phishTank.summaryText}; ${threatDbResult.urlscan.summaryText}",
+          title = "Clean Reputation in Feeds & ML",
+          description = "${threatDbResult.phishTank.summaryText}; ${threatDbResult.urlscan.summaryText}; ML GBC=${(mlResult.safeProbability * 100).toInt()}% clean",
           severity = FindingSeverity.INFO,
           category = "Threat Feed"
         )
@@ -563,7 +611,7 @@ object SafeAnalysisEngine {
       identityConsistency = null,
       isPrivacyModeActive = true,
       isLiveProbed = wasUnshortened,
-      rawTelemetry = "Live API clean check"
+      rawTelemetry = "Live API + ML clean check"
     )
   }
 
@@ -605,7 +653,8 @@ object SafeAnalysisEngine {
     val domSnippet: String = "",
     val httpStatusCode: Int? = null,
     val asnOrg: String? = null,
-    val asnCountry: String? = null
+    val asnCountry: String? = null,
+    val rawHtmlSnippet: String = ""
   )
 
   private fun isSameRootHost(hostA: String, hostB: String): Boolean {
@@ -724,6 +773,7 @@ object SafeAnalysisEngine {
     var reachable = false
     var dnsResolved = false
     var notes = ""
+    var extractedRawHtml = ""
     var extractedTitle = ""
     var extractedDomSnippet = ""
     var finalStatusCode: Int? = null
@@ -793,16 +843,17 @@ object SafeAnalysisEngine {
           hopsCount++
           response.close()
         } else {
-          // Final landed page (read limited bytes quickly)
+          // Final landed page (read bounded 48 KB HTML for Phishing-URL-Detection ML + DOM inspection)
           val bodySnippet = try {
             response.body?.source()?.let { src ->
-              src.request(16384)
-              src.buffer.clone().readString(Charsets.UTF_8).take(16384)
+              src.request(49152)
+              src.buffer.clone().readString(Charsets.UTF_8).take(49152)
             } ?: ""
           } catch (e: Exception) {
             ""
           }
           response.close()
+          extractedRawHtml = bodySnippet
 
           val hasPasswordInput = bodySnippet.contains("type=\"password\"", ignoreCase = true) ||
             bodySnippet.contains("type='password'", ignoreCase = true)
@@ -850,7 +901,8 @@ object SafeAnalysisEngine {
       domSnippet = extractedDomSnippet,
       httpStatusCode = finalStatusCode,
       asnOrg = asnOrg,
-      asnCountry = asnCountry
+      asnCountry = asnCountry,
+      rawHtmlSnippet = extractedRawHtml
     )
   }
 
@@ -869,7 +921,8 @@ object SafeAnalysisEngine {
     domainAnalysis: DomainAnalysis?,
     probe: ProbeResult,
     threatDb: ThreatCheckResult,
-    communitySummary: DomainTrustSummary? = null
+    communitySummary: DomainTrustSummary? = null,
+    mlResult: PhishingUrlMlResult? = null
   ): ThreatSynthesis {
     val findings = mutableListOf<AiFinding>()
     val lessons = mutableListOf<ScamLesson>()
@@ -1116,6 +1169,35 @@ object SafeAnalysisEngine {
     val isVerifiedOfficialDomain = (verifiedBrandEntry != null || cleanHost.endsWith(".bank") || cleanHost.endsWith(".bank.in") || TyposquattingDetector.isTopLegitimateDomain(cleanHost)) &&
         domainAnalysis?.hasHomoglyphs == false && (domainAnalysis?.riskScore ?: 0) == 0
 
+    // Phishing-URL-Detection GradientBoostingClassifier integration
+    if (mlResult != null && mlResult.modelReady && !isVerifiedOfficialDomain) {
+      if (mlResult.predictedClass == -1 && mlResult.phishingScore >= 65) {
+        linkRisk = maxOf(linkRisk, mlResult.phishingScore)
+        webRisk = maxOf(webRisk, (mlResult.phishingScore * 0.85).toInt())
+        if (attackVector.startsWith("URL Inspection")) {
+          attackVector = "ML Phishing Pattern ($cleanHost)"
+        }
+        findings.add(
+          AiFinding(
+            title = "Phishing-URL-Detection ML Alert (${mlResult.phishingScore}%)",
+            description = "On-device 100-tree GradientBoostingClassifier flagged 30 UCI URL/HTML features (${mlResult.triggeredIndicators.take(4).joinToString(", ").ifBlank { "structural anomalies" }}).",
+            severity = if (mlResult.phishingScore >= 80) FindingSeverity.CRITICAL else FindingSeverity.HIGH,
+            category = "ML Classifier"
+          )
+        )
+      } else if (mlResult.phishingScore >= 40) {
+        linkRisk = maxOf(linkRisk, 45)
+        findings.add(
+          AiFinding(
+            title = "ML Classifier Elevated Anomaly (${mlResult.phishingScore}%)",
+            description = "Phishing-URL-Detection ML observed suspicious indicators: ${mlResult.triggeredIndicators.take(3).joinToString(", ")}.",
+            severity = FindingSeverity.MEDIUM,
+            category = "ML Classifier"
+          )
+        )
+      }
+    }
+
     if (isVerifiedOfficialDomain) {
       linkRisk = 0
       webRisk = 0
@@ -1128,7 +1210,7 @@ object SafeAnalysisEngine {
       }
       val brandName = verifiedBrandEntry?.displayName ?: "Verified Platform ($cleanHost)"
       attackVector = "Verified Domain ($brandName)"
-      findings.removeAll { it.category == "Link" || it.category == "Identity" || it.title.contains("Postal Carrier Impersonation") }
+      findings.removeAll { it.category == "Link" || it.category == "Identity" || it.category == "ML Classifier" || it.title.contains("Postal Carrier Impersonation") }
       findings.add(
         0,
         AiFinding(
@@ -1337,6 +1419,35 @@ object SafeAnalysisEngine {
         }
       )
     )
+
+    // 5b. Phishing-URL-Detection Machine Learning Classifier (30 UCI Features)
+    if (mlResult != null && mlResult.modelReady) {
+      val mlStatus = when {
+        isVerifiedOfficialDomain -> EvidenceStatus.VERIFIED
+        mlResult.predictedClass == -1 && mlResult.phishingScore >= 65 -> EvidenceStatus.DANGER
+        mlResult.phishingScore >= 40 -> EvidenceStatus.WARNING
+        else -> EvidenceStatus.VERIFIED
+      }
+      val mlResultText = when {
+        isVerifiedOfficialDomain -> "Legitimate Official Signature (${(mlResult.safeProbability * 100).toInt()}% safe)"
+        mlResult.predictedClass == -1 -> "Flagged Phishing (${mlResult.phishingScore}% confidence)"
+        else -> "Clean Classification (${(mlResult.safeProbability * 100).toInt()}% legitimate)"
+      }
+      val triggerDesc = if (mlResult.triggeredIndicators.isEmpty()) {
+        "All 30 UCI URL, DNS & DOM features scored within clean bounds"
+      } else {
+        "Triggered features: ${mlResult.triggeredIndicators.take(5).joinToString(", ")}"
+      }
+      evidenceList.add(
+        EvidenceItem(
+          indicator = "ML Phishing URL Classifier (GBC)",
+          result = mlResultText,
+          source = "Phishing-URL-Detection ML (GBC)",
+          status = mlStatus,
+          detail = "Evaluated 30 structural, DNS & HTML features across 100 GradientBoosting trees (${mlResult.featureCoverageMode}). $triggerDesc"
+        )
+      )
+    }
 
     // 6. DNS Root Resolution & Host Validity
     evidenceList.add(

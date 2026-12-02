@@ -505,7 +505,7 @@ fun SettingsScreen(
                 color = colors.onSurface
               )
               Text(
-                text = "Verify Gemini AI, Firestore, OpenPhish & urlscan",
+                text = "Verify Gemini AI, ML Classifier, OpenPhish & urlscan",
                 fontFamily = SpaceGrotesk,
                 fontSize = 11.sp,
                 color = colors.onSurfaceVariant
@@ -662,8 +662,11 @@ fun SettingsScreen(
                   .padding(horizontal = 8.dp, vertical = 2.dp)
                   .testTag("app_version_badge")
               ) {
+                val isPreRelease = BuildConfig.VERSION_NAME.contains("beta", ignoreCase = true) ||
+                  BuildConfig.VERSION_NAME.contains("alpha", ignoreCase = true) ||
+                  BuildConfig.VERSION_NAME.contains("rc", ignoreCase = true)
                 Text(
-                  text = "v${BuildConfig.VERSION_NAME}",
+                  text = if (isPreRelease) "v${BuildConfig.VERSION_NAME}" else "v${BuildConfig.VERSION_NAME} Stable",
                   fontFamily = JetBrainsMono,
                   fontWeight = FontWeight.Bold,
                   fontSize = 10.sp,

@@ -494,6 +494,7 @@ object ThreatDatabaseConnector {
   suspend fun checkAllApisHealth(context: Context): List<ApiEndpointHealth> = withContext(Dispatchers.IO) {
     coroutineScope {
       val geminiDef = async { checkGeminiHealth(context) }
+      val mlModelDef = async { checkPhishingMlEngineHealth() }
       val firebaseDef = async { checkFirestoreHealth(context) }
       val openPhishDef = async { checkOpenPhishHealth() }
       val phishingArmyDef = async { checkPhishingArmyHealth() }
@@ -503,12 +504,39 @@ object ThreatDatabaseConnector {
 
       listOf(
         geminiDef.await(),
+        mlModelDef.await(),
         firebaseDef.await(),
         openPhishDef.await(),
         phishingArmyDef.await(),
         urlscanDef.await(),
         ipDnsDef.await(),
         vtAndUrlhausDef.await()
+      )
+    }
+  }
+
+  private fun checkPhishingMlEngineHealth(): ApiEndpointHealth {
+    val start = System.currentTimeMillis()
+    val ready = PhishingUrlDetectionEngine.isModelReady()
+    val trees = PhishingUrlDetectionEngine.getTreeCount()
+    val latency = System.currentTimeMillis() - start
+    return if (ready) {
+      ApiEndpointHealth(
+        id = "phishing_ml_gbc",
+        name = "Phishing-URL-Detection ML (GBC)",
+        state = ApiServiceHealthState.ONLINE,
+        statusLabel = "Online • $trees Trees Ready",
+        detail = "On-device 30-feature UCI URL + HTML GradientBoostingClassifier (${latency}ms)",
+        latencyMs = latency
+      )
+    } else {
+      ApiEndpointHealth(
+        id = "phishing_ml_gbc",
+        name = "Phishing-URL-Detection ML (GBC)",
+        state = ApiServiceHealthState.OFFLINE,
+        statusLabel = "Model Missing",
+        detail = "phishing_url_gbc_model.json asset failed to load",
+        latencyMs = latency
       )
     }
   }

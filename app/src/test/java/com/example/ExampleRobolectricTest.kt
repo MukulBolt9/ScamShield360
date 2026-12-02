@@ -407,9 +407,71 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `app release metadata matches v2 beta configuration`() {
-    assertEquals(2, BuildConfig.VERSION_CODE)
-    assertEquals("2.0-beta", BuildConfig.VERSION_NAME)
+  fun `app release metadata matches v2 stable configuration`() {
+    assertEquals(3, BuildConfig.VERSION_CODE)
+    assertEquals("2.0", BuildConfig.VERSION_NAME)
+  }
+
+  @Test
+  fun `phishing url detection ml model loads 100 trees and distinguishes phishing from safe urls`() {
+    val engine = com.example.data.analyzer.PhishingUrlDetectionEngine
+    assertTrue("ML model failed to initialize", engine.isModelReady())
+    assertEquals(100, engine.getTreeCount())
+
+    val cleanVector = List(30) { 1 }
+    val cleanEval = engine.classifyFeatureVector(cleanVector, hasHtmlCoverage = true)
+    assertEquals(1, cleanEval.predictedClass)
+    assertTrue("Expected clean phishingScore <= 15, got ${cleanEval.phishingScore}", cleanEval.phishingScore <= 15)
+
+    // Phishing vector: raw IP, HTTP, subdomains, suspicious anchors/scripts/forms, low domain age
+    val phishingHtml = """
+      <html><body>
+        <form action="about:blank"><input type="password"/></form>
+        <a href="#">Login</a>
+        <a href="javascript:void(0)">Verify</a>
+        <script src="https://evil-cdn.xyz/steal.js"></script>
+        <img src="https://evil-cdn.xyz/logo.png"/>
+        <iframe frameborder="0" src="https://evil-cdn.xyz/frame"></iframe>
+      </body></html>
+    """.trimIndent()
+    val phishEval = engine.classifyUrl(
+      url = "http://192.168.1.45/login.chase.verify-now/auth?session=123456789012345678901234567890",
+      rawHtml = phishingHtml,
+      redirectCount = 3,
+      dnsResolved = false,
+      domainAgeDays = 3,
+      urlscanScanCount = 0,
+      isTopLegitimateDomain = false
+    )
+    assertEquals(-1, phishEval.predictedClass)
+    assertTrue("Expected phishingScore >= 75, got ${phishEval.phishingScore}", phishEval.phishingScore >= 75)
+    assertTrue(phishEval.triggeredIndicators.isNotEmpty())
+
+    // Clean URL check should not false-positive
+    val safeEval = engine.classifyUrl(
+      url = "https://github.com/features",
+      rawHtml = "<html><body><a href='/pricing'>Pricing</a><a href='/about'>About</a><a href='/docs'>Docs</a></body></html>",
+      redirectCount = 0,
+      dnsResolved = true,
+      domainAgeDays = 5000,
+      urlscanScanCount = 50,
+      isTopLegitimateDomain = true
+    )
+    assertEquals(1, safeEval.predictedClass)
+    assertTrue("Expected safeEval score <= 20, got ${safeEval.phishingScore}", safeEval.phishingScore <= 20)
+  }
+
+  @Test
+  fun `safe analysis engine includes Phishing-URL-Detection ML evidence in full analysis`() = kotlinx.coroutines.test.runTest {
+    val result = com.example.data.analyzer.SafeAnalysisEngine.analyze(
+      inputMessage = "Verify your account",
+      inputUrl = "https://google.com",
+      isPrivacyMode = true
+    )
+    assertEquals(ThreatLevel.SAFE, result.threatLevel)
+    assertTrue(
+      result.evidenceMatrix.any { it.source.contains("Phishing-URL-Detection ML") }
+    )
   }
 
   @Test
@@ -455,7 +517,7 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `settings screen shows v2 beta badge and live api diagnostic button`() {
+  fun `settings screen shows v2 stable badge and live api diagnostic button`() {
     val app = ApplicationProvider.getApplicationContext<android.app.Application>()
     val prefs = app.getSharedPreferences("scamshield_user_prefs", Context.MODE_PRIVATE)
     prefs.edit().putBoolean("has_completed_onboarding", true).commit()
