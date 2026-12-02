@@ -77,6 +77,11 @@ import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSafe
 import com.example.ui.theme.StatusSuspicious
+import com.example.ui.theme.adaptiveCyan
+import com.example.ui.theme.adaptiveDangerColor
+import com.example.ui.theme.adaptivePurple
+import com.example.ui.theme.adaptiveSafeColor
+import com.example.ui.theme.adaptiveWarnColor
 
 @Composable
 fun ScannerScreen(
@@ -109,6 +114,10 @@ fun ScannerScreen(
   val context = LocalContext.current
   val colors = MaterialTheme.colorScheme
   val isDark = colors.background.red < 0.5f
+  val cyanAccent = adaptiveCyan(isDark)
+  val safeAccent = adaptiveSafeColor(isDark)
+  val warnAccent = adaptiveWarnColor(isDark)
+  val dangerAccent = adaptiveDangerColor(isDark)
 
   LazyColumn(
     modifier = modifier
@@ -147,7 +156,7 @@ fun ScannerScreen(
         CyberIconCircleButton(
           icon = Icons.Default.AutoAwesome,
           contentDescription = "Quick Screen Scan Over Any App",
-          tint = CyberCyan,
+          tint = cyanAccent,
           onClick = onOpenAssistantOverlay,
           modifier = Modifier.testTag("quick_screen_scan_button")
         )
@@ -158,9 +167,9 @@ fun ScannerScreen(
     if (currentResult != null && !isAnalyzing) {
       item {
         val levelColor = when (currentResult.threatLevel) {
-          ThreatLevel.DANGER -> StatusDanger
-          ThreatLevel.SUSPICIOUS -> StatusSuspicious
-          ThreatLevel.SAFE -> StatusSafe
+          ThreatLevel.DANGER -> dangerAccent
+          ThreatLevel.SUSPICIOUS -> warnAccent
+          ThreatLevel.SAFE -> safeAccent
         }
         CyberGlassCard(
           cornerRadius = 18.dp,
@@ -222,12 +231,12 @@ fun ScannerScreen(
                 fontFamily = SpaceGrotesk,
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
-                color = CyberCyan
+                color = cyanAccent
               )
               Icon(
                 imageVector = Icons.Default.ChevronRight,
                 contentDescription = "Open Scan Result",
-                tint = CyberCyan,
+                tint = cyanAccent,
                 modifier = Modifier.size(16.dp)
               )
             }
@@ -239,7 +248,7 @@ fun ScannerScreen(
     // Proactive Auto-Guard Alert Banner
     if (latestAutoScanResult != null && latestAutoScanResult.threatLevel != ThreatLevel.SAFE) {
       item {
-        val alertBorder = if (latestAutoScanResult.threatLevel == ThreatLevel.DANGER) StatusDanger else StatusSuspicious
+        val alertBorder = if (latestAutoScanResult.threatLevel == ThreatLevel.DANGER) dangerAccent else warnAccent
         CyberGlassCard(
           cornerRadius = 18.dp,
           glowAccent = alertBorder,
@@ -277,7 +286,7 @@ fun ScannerScreen(
                 fontFamily = SpaceGrotesk,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = CyberCyan
+                color = cyanAccent
               )
               Spacer(modifier = Modifier.width(8.dp))
               IconButton(
@@ -391,7 +400,7 @@ fun ScannerScreen(
           minLines = 2,
           maxLines = 4,
           colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = CyberCyan,
+            focusedBorderColor = cyanAccent,
             unfocusedBorderColor = colors.outline,
             focusedTextColor = colors.onSurface,
             unfocusedTextColor = colors.onSurface,
@@ -413,7 +422,7 @@ fun ScannerScreen(
               Icon(
                 imageVector = Icons.Default.ContentPaste,
                 contentDescription = "Paste message",
-                tint = CyberCyan,
+                tint = cyanAccent,
                 modifier = Modifier.size(18.dp)
               )
             }
@@ -441,7 +450,7 @@ fun ScannerScreen(
           },
           singleLine = true,
           colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = CyberCyan,
+            focusedBorderColor = cyanAccent,
             unfocusedBorderColor = colors.outline,
             focusedTextColor = colors.onSurface,
             unfocusedTextColor = colors.onSurface,
@@ -453,7 +462,7 @@ fun ScannerScreen(
             Icon(
               imageVector = Icons.Default.Link,
               contentDescription = null,
-              tint = CyberCyan,
+              tint = cyanAccent,
               modifier = Modifier.size(18.dp)
             )
           }
@@ -478,7 +487,7 @@ fun ScannerScreen(
               .fillMaxWidth()
               .height(4.dp)
               .clip(CircleShape),
-            color = CyberCyan,
+            color = cyanAccent,
             trackColor = colors.outline.copy(alpha = 0.4f)
           )
           if (analysisProgress.isNotBlank()) {
@@ -487,7 +496,7 @@ fun ScannerScreen(
               text = analysisProgress,
               fontFamily = SpaceGrotesk,
               fontSize = 11.sp,
-              color = CyberCyan
+              color = cyanAccent
             )
           }
         }
@@ -552,10 +561,11 @@ private fun CyberPresetCard(
   onClick: () -> Unit
 ) {
   val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
   val chipColor = when (preset.expectedRisk) {
-    ThreatLevel.DANGER -> StatusDanger
-    ThreatLevel.SUSPICIOUS -> StatusSuspicious
-    ThreatLevel.SAFE -> StatusSafe
+    ThreatLevel.DANGER -> adaptiveDangerColor(isDark)
+    ThreatLevel.SUSPICIOUS -> adaptiveWarnColor(isDark)
+    ThreatLevel.SAFE -> adaptiveSafeColor(isDark)
   }
 
   val scenarioIcon = when (preset.expectedRisk) {
@@ -639,30 +649,31 @@ private fun IntelligenceSourcesCard(
 ) {
   val colors = MaterialTheme.colorScheme
   val isDark = colors.background.red < 0.5f
+  val cyanAccent = adaptiveCyan(isDark)
   var expanded by remember { mutableStateOf(false) }
 
-  val sources = remember {
+  val sources = remember(isDark) {
     listOf(
       IntelSourceEntry(
         shortName = "VirusTotal (72)",
         fullName = "VirusTotal API v3 (72 Vendors)",
         description = "Real-time multi-engine domain & URL malware reputation check.",
         icon = Icons.Default.Security,
-        accent = CyberCyan
+        accent = adaptiveCyan(isDark)
       ),
       IntelSourceEntry(
         shortName = "URLhaus & PhishTank",
         fullName = "URLhaus (abuse.ch) & PhishTank",
         description = "Live phishing campaign & malware distribution blocklists queried in parallel.",
         icon = Icons.Default.Warning,
-        accent = StatusSuspicious
+        accent = adaptiveWarnColor(isDark)
       ),
       IntelSourceEntry(
         shortName = "Firebase Reviews DB",
         fullName = "Firebase Community Reviews DB",
         description = "Crowd-sourced safety ratings & scam alerts synced via Firebase Firestore.",
         icon = Icons.Default.CloudDone,
-        accent = StatusSafe
+        accent = adaptiveSafeColor(isDark)
       ),
       IntelSourceEntry(
         shortName = "RBI .bank.in Registry",
@@ -676,14 +687,14 @@ private fun IntelligenceSourcesCard(
         fullName = "Gemini AI Agent & DNS Sandbox",
         description = "Inspects DNS resolution, redirect hops, HTML forms & social engineering cues.",
         icon = Icons.Default.Public,
-        accent = Color(0xFF9B7DFF)
+        accent = adaptivePurple(isDark)
       )
     )
   }
 
   CyberGlassCard(
     cornerRadius = 20.dp,
-    glowAccent = CyberCyan.copy(alpha = 0.25f),
+    glowAccent = cyanAccent.copy(alpha = 0.25f),
     contentPadding = 16.dp,
     modifier = Modifier.testTag("intelligence_sources_card")
   ) {
@@ -698,7 +709,7 @@ private fun IntelligenceSourcesCard(
         Icon(
           imageVector = Icons.Default.Layers,
           contentDescription = null,
-          tint = CyberCyan,
+          tint = cyanAccent,
           modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.width(8.dp))
@@ -722,7 +733,7 @@ private fun IntelligenceSourcesCard(
       Icon(
         imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
         contentDescription = if (expanded) "Collapse sources" else "Expand sources",
-        tint = CyberCyan,
+        tint = cyanAccent,
         modifier = Modifier.size(20.dp)
       )
     }
@@ -820,7 +831,7 @@ private fun IntelligenceSourcesCard(
         fontFamily = SpaceGrotesk,
         fontWeight = FontWeight.Bold,
         fontSize = 11.sp,
-        color = CyberCyan,
+        color = cyanAccent,
         modifier = Modifier
           .clip(RoundedCornerShape(6.dp))
           .clickable { onOpenCommunityReviews() }

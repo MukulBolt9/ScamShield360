@@ -42,6 +42,9 @@ import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSafe
 import com.example.ui.theme.StatusSuspicious
+import com.example.ui.theme.adaptiveDangerColor
+import com.example.ui.theme.adaptiveSafeColor
+import com.example.ui.theme.adaptiveWarnColor
 
 @Composable
 fun ScamAcademyScreen(
@@ -269,6 +272,10 @@ private fun QuizQuestionCard(
   onSelectOption: (Int) -> Unit
 ) {
   val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
+  val safeAccent = adaptiveSafeColor(isDark)
+  val warnAccent = adaptiveWarnColor(isDark)
+  val dangerAccent = adaptiveDangerColor(isDark)
   val hasAnswered = selectedAnswer != null
   val isCorrect = selectedAnswer == question.correctIndex
 
@@ -291,7 +298,7 @@ private fun QuizQuestionCard(
         fontFamily = JetBrainsMono,
         fontSize = 11.sp,
         fontWeight = FontWeight.Bold,
-        color = StatusSuspicious
+        color = warnAccent
       )
       if (hasAnswered) {
         Text(
@@ -299,7 +306,7 @@ private fun QuizQuestionCard(
           fontFamily = JetBrainsMono,
           fontSize = 10.sp,
           fontWeight = FontWeight.Bold,
-          color = if (isCorrect) StatusSafe else StatusDanger
+          color = if (isCorrect) safeAccent else dangerAccent
         )
       }
     }
@@ -392,7 +399,7 @@ private fun QuizQuestionCard(
         Icon(
           imageVector = if (isCorrect) Icons.Default.CheckCircle else Icons.Default.Warning,
           contentDescription = null,
-          tint = if (isCorrect) StatusSafe else StatusDanger,
+          tint = if (isCorrect) safeAccent else dangerAccent,
           modifier = Modifier.size(16.dp)
         )
         Spacer(modifier = Modifier.width(8.dp))

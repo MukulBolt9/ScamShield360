@@ -36,6 +36,9 @@ import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSafe
 import com.example.ui.theme.StatusSuspicious
+import com.example.ui.theme.adaptiveDangerColor
+import com.example.ui.theme.adaptiveSafeColor
+import com.example.ui.theme.adaptiveWarnColor
 
 @Composable
 fun EvidenceMatrixCard(
@@ -113,9 +116,9 @@ fun EvidenceMatrixCard(
     ) {
       evidenceList.forEachIndexed { index, item ->
         val statusColor = when (item.status) {
-          EvidenceStatus.DANGER -> StatusDanger
-          EvidenceStatus.WARNING -> StatusSuspicious
-          EvidenceStatus.VERIFIED -> StatusSafe
+          EvidenceStatus.DANGER -> adaptiveDangerColor(isDark)
+          EvidenceStatus.WARNING -> adaptiveWarnColor(isDark)
+          EvidenceStatus.VERIFIED -> adaptiveSafeColor(isDark)
           EvidenceStatus.NEUTRAL -> colors.onSurfaceVariant
         }
 

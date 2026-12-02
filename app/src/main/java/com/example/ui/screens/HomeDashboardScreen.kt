@@ -65,6 +65,11 @@ import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSafe
 import com.example.ui.theme.StatusSuspicious
+import com.example.ui.theme.adaptiveCyan
+import com.example.ui.theme.adaptiveDangerColor
+import com.example.ui.theme.adaptivePurple
+import com.example.ui.theme.adaptiveSafeColor
+import com.example.ui.theme.adaptiveWarnColor
 
 @Composable
 fun HomeDashboardScreen(
@@ -87,11 +92,15 @@ fun HomeDashboardScreen(
 ) {
   val colors = MaterialTheme.colorScheme
   val isDark = colors.background.red < 0.5f
+  val safeColor = adaptiveSafeColor(isDark)
+  val warnColor = adaptiveWarnColor(isDark)
+  val dangerColor = adaptiveDangerColor(isDark)
+  val cyanColor = adaptiveCyan(isDark)
 
   val scoreColor = when {
-    metrics.postureScore >= 75 -> StatusSafe
-    metrics.postureScore >= 45 -> StatusSuspicious
-    else -> StatusDanger
+    metrics.postureScore >= 75 -> safeColor
+    metrics.postureScore >= 45 -> warnColor
+    else -> dangerColor
   }
 
   LazyColumn(
@@ -263,21 +272,21 @@ fun HomeDashboardScreen(
             title = "Threats Blocked",
             value = "${metrics.threatsBlockedCount}",
             badge = if (metrics.threatsBlockedCount > 0) "Flagged" else "Clean",
-            badgeColor = if (metrics.threatsBlockedCount > 0) StatusDanger else StatusSafe,
+            badgeColor = if (metrics.threatsBlockedCount > 0) dangerColor else safeColor,
             modifier = Modifier.weight(1f)
           )
           DashboardStatTile(
             title = "Active Guards",
             value = "${metrics.activeGuardsCount}/${metrics.totalGuardsCount}",
             badge = if (metrics.activeGuardsCount >= 3) "Strong" else "Setup",
-            badgeColor = if (metrics.activeGuardsCount >= 3) StatusSafe else StatusSuspicious,
+            badgeColor = if (metrics.activeGuardsCount >= 3) safeColor else warnColor,
             modifier = Modifier.weight(1f)
           )
           DashboardStatTile(
             title = "Scans Done",
             value = "${metrics.totalScansCount}",
             badge = "${metrics.safeChecksCount} Safe",
-            badgeColor = CyberCyan,
+            badgeColor = cyanColor,
             modifier = Modifier.weight(1f)
           )
         }
@@ -289,14 +298,14 @@ fun HomeDashboardScreen(
       item {
         CyberGlassCard(
           cornerRadius = 16.dp,
-          glowAccent = StatusSafe,
+          glowAccent = safeColor,
           contentPadding = 14.dp
         ) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
               imageVector = Icons.Default.Lock,
               contentDescription = null,
-              tint = StatusSafe,
+              tint = safeColor,
               modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
@@ -306,7 +315,7 @@ fun HomeDashboardScreen(
                 fontFamily = JetBrainsMono,
                 fontWeight = FontWeight.Bold,
                 fontSize = 10.sp,
-                color = StatusSafe
+                color = safeColor
               )
               Text(
                 text = "Screen reading paused automatically inside banking or UPI app.",
@@ -322,7 +331,7 @@ fun HomeDashboardScreen(
 
     if (latestAutoScanResult != null) {
       item {
-        val alertTint = if (latestAutoScanResult.threatLevel == ThreatLevel.DANGER) StatusDanger else StatusSuspicious
+        val alertTint = if (latestAutoScanResult.threatLevel == ThreatLevel.DANGER) dangerColor else warnColor
         CyberGlassCard(
           cornerRadius = 16.dp,
           glowAccent = alertTint,
@@ -406,7 +415,7 @@ fun HomeDashboardScreen(
         ) {
           QuickActionRow(
             icon = Icons.Default.QrCodeScanner,
-            iconTint = CyberCyan,
+            iconTint = cyanColor,
             title = "Smart Scan",
             subtitle = "Inspect suspicious SMS messages or URLs safely",
             onClick = onOpenSmartScan,
@@ -424,7 +433,7 @@ fun HomeDashboardScreen(
           ActionDivider()
           QuickActionRow(
             icon = Icons.Default.Dns,
-            iconTint = CyberPurple,
+            iconTint = adaptivePurple(isDark),
             title = "Lookalike Domain Audit",
             subtitle = "Detect homoglyphs & safely defang URLs",
             onClick = onOpenDomainAudit,
@@ -433,7 +442,7 @@ fun HomeDashboardScreen(
           ActionDivider()
           QuickActionRow(
             icon = Icons.Default.Shield,
-            iconTint = StatusSafe,
+            iconTint = safeColor,
             title = "Privacy & Banking Shield",
             subtitle = "${metrics.activeGuardsCount} of ${metrics.totalGuardsCount} real-time shields active",
             onClick = onOpenPrivacyShields,
@@ -442,7 +451,7 @@ fun HomeDashboardScreen(
           ActionDivider()
           QuickActionRow(
             icon = Icons.Default.FolderOpen,
-            iconTint = StatusSuspicious,
+            iconTint = warnColor,
             title = "Threat Vault & History",
             subtitle = "$savedReportsCount saved local security reports",
             onClick = onOpenVault,

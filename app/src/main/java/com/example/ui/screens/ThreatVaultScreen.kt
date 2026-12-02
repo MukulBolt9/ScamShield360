@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,6 +58,9 @@ import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSafe
 import com.example.ui.theme.StatusSuspicious
+import com.example.ui.theme.adaptiveDangerColor
+import com.example.ui.theme.adaptiveSafeColor
+import com.example.ui.theme.adaptiveWarnColor
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -72,6 +76,10 @@ fun ThreatVaultScreen(
   modifier: Modifier = Modifier
 ) {
   val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
+  val safeAccent = adaptiveSafeColor(isDark)
+  val warnAccent = adaptiveWarnColor(isDark)
+  val dangerAccent = adaptiveDangerColor(isDark)
   var selectedFilter by remember { mutableStateOf<ThreatLevel?>(null) }
   var searchQuery by remember { mutableStateOf("") }
 
@@ -109,7 +117,7 @@ fun ThreatVaultScreen(
             Icon(
               imageVector = Icons.Default.DeleteSweep,
               contentDescription = "Clear all vault records",
-              tint = StatusDanger,
+              tint = dangerAccent,
               modifier = Modifier.size(20.dp)
             )
           }
@@ -158,9 +166,10 @@ fun ThreatVaultScreen(
             label = { Text("Scams", fontFamily = SpaceGrotesk, fontSize = 11.sp) },
             colors = FilterChipDefaults.filterChipColors(
               selectedContainerColor = StatusDanger,
-              selectedLabelColor = colors.surface,
+              selectedLabelColor = Color.White,
+              selectedLeadingIconColor = Color.White,
               containerColor = colors.surface,
-              labelColor = StatusDanger
+              labelColor = dangerAccent
             )
           )
         }
@@ -179,9 +188,10 @@ fun ThreatVaultScreen(
             label = { Text("Suspicious", fontFamily = SpaceGrotesk, fontSize = 11.sp) },
             colors = FilterChipDefaults.filterChipColors(
               selectedContainerColor = StatusSuspicious,
-              selectedLabelColor = colors.surface,
+              selectedLabelColor = Color(0xFF071426),
+              selectedLeadingIconColor = Color(0xFF071426),
               containerColor = colors.surface,
-              labelColor = StatusSuspicious
+              labelColor = warnAccent
             )
           )
         }
@@ -200,9 +210,10 @@ fun ThreatVaultScreen(
             label = { Text("Safe", fontFamily = SpaceGrotesk, fontSize = 11.sp) },
             colors = FilterChipDefaults.filterChipColors(
               selectedContainerColor = StatusSafe,
-              selectedLabelColor = colors.surface,
+              selectedLabelColor = Color(0xFF071426),
+              selectedLeadingIconColor = Color(0xFF071426),
               containerColor = colors.surface,
-              labelColor = StatusSafe
+              labelColor = safeAccent
             )
           )
         }
@@ -255,7 +266,7 @@ fun ThreatVaultScreen(
         Icon(
           imageVector = Icons.Default.Radar,
           contentDescription = null,
-          tint = StatusDanger,
+          tint = dangerAccent,
           modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.width(6.dp))
@@ -288,9 +299,9 @@ private fun VaultReportItem(
   val colors = MaterialTheme.colorScheme
   val isDark = colors.background.red < 0.5f
   val levelColor = when (report.threatLevel) {
-    ThreatLevel.DANGER -> StatusDanger
-    ThreatLevel.SUSPICIOUS -> StatusSuspicious
-    ThreatLevel.SAFE -> StatusSafe
+    ThreatLevel.DANGER -> adaptiveDangerColor(isDark)
+    ThreatLevel.SUSPICIOUS -> adaptiveWarnColor(isDark)
+    ThreatLevel.SAFE -> adaptiveSafeColor(isDark)
   }
 
   val dateStr = remember(report.timestamp) {
@@ -401,6 +412,9 @@ private fun VaultReportItem(
 @Composable
 private fun RadarAlertCard(alert: RadarTrend) {
   val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
+  val dangerAccent = adaptiveDangerColor(isDark)
+  val safeAccent = adaptiveSafeColor(isDark)
 
   Column(
     modifier = Modifier
@@ -427,7 +441,7 @@ private fun RadarAlertCard(alert: RadarTrend) {
         Icon(
           imageVector = Icons.AutoMirrored.Filled.TrendingUp,
           contentDescription = null,
-          tint = StatusDanger,
+          tint = dangerAccent,
           modifier = Modifier.size(14.dp)
         )
         Spacer(modifier = Modifier.width(4.dp))
@@ -436,7 +450,7 @@ private fun RadarAlertCard(alert: RadarTrend) {
           fontFamily = SpaceGrotesk,
           fontSize = 10.sp,
           fontWeight = FontWeight.Bold,
-          color = StatusDanger
+          color = dangerAccent
         )
       }
     }
@@ -467,7 +481,7 @@ private fun RadarAlertCard(alert: RadarTrend) {
         fontFamily = SpaceGrotesk,
         fontSize = 10.sp,
         fontWeight = FontWeight.Bold,
-        color = StatusSafe
+        color = safeAccent
       )
       Text(
         text = alert.prevention,

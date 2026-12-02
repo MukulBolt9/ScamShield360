@@ -34,6 +34,8 @@ import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSafe
+import com.example.ui.theme.adaptiveDangerColor
+import com.example.ui.theme.adaptiveSafeColor
 
 @Composable
 fun IdentityConsistencyCard(
@@ -42,12 +44,14 @@ fun IdentityConsistencyCard(
 ) {
   val colors = MaterialTheme.colorScheme
   val isDark = colors.background.red < 0.5f
+  val safeAccent = adaptiveSafeColor(isDark)
+  val dangerAccent = adaptiveDangerColor(isDark)
 
-  val statusColor = if (check.isDomainMatched) StatusSafe else StatusDanger
+  val statusColor = if (check.isDomainMatched) safeAccent else dangerAccent
   val containerBg = if (check.isDomainMatched) {
-    StatusSafe.copy(alpha = if (isDark) 0.15f else 0.08f)
+    StatusSafe.copy(alpha = if (isDark) 0.15f else 0.10f)
   } else {
-    StatusDanger.copy(alpha = if (isDark) 0.15f else 0.08f)
+    StatusDanger.copy(alpha = if (isDark) 0.15f else 0.10f)
   }
 
   Column(
@@ -161,7 +165,7 @@ fun IdentityConsistencyCard(
           fontFamily = JetBrainsMono,
           fontWeight = FontWeight.Bold,
           fontSize = 12.sp,
-          color = if (check.isDomainMatched) StatusSafe else StatusDanger
+          color = if (check.isDomainMatched) safeAccent else dangerAccent
         )
       }
 

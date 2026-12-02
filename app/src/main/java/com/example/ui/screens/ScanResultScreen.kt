@@ -89,6 +89,10 @@ import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSafe
 import com.example.ui.theme.StatusSuspicious
+import com.example.ui.theme.adaptiveCyan
+import com.example.ui.theme.adaptiveDangerColor
+import com.example.ui.theme.adaptiveSafeColor
+import com.example.ui.theme.adaptiveWarnColor
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -117,12 +121,16 @@ fun ScanResultScreen(
   val context = LocalContext.current
   val colors = MaterialTheme.colorScheme
   val isDark = colors.background.red < 0.5f
+  val cyanAccent = adaptiveCyan(isDark)
+  val safeAccent = adaptiveSafeColor(isDark)
+  val warnAccent = adaptiveWarnColor(isDark)
+  val dangerAccent = adaptiveDangerColor(isDark)
 
   val safetyScore = (100 - result.overallScore).coerceIn(0, 100)
   val levelColor = when (result.threatLevel) {
-    ThreatLevel.SAFE -> StatusSafe
-    ThreatLevel.SUSPICIOUS -> StatusSuspicious
-    ThreatLevel.DANGER -> StatusDanger
+    ThreatLevel.SAFE -> safeAccent
+    ThreatLevel.SUSPICIOUS -> warnAccent
+    ThreatLevel.DANGER -> dangerAccent
   }
   val arcStart = when (result.threatLevel) {
     ThreatLevel.SAFE -> CyberCyan
@@ -420,8 +428,8 @@ fun ScanResultScreen(
                   Row(
                     modifier = Modifier
                       .clip(RoundedCornerShape(10.dp))
-                      .background(StatusDanger.copy(alpha = 0.14f))
-                      .border(1.dp, StatusDanger.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                      .background(dangerAccent.copy(alpha = if (isDark) 0.14f else 0.10f))
+                      .border(1.dp, dangerAccent.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                       .padding(horizontal = 12.dp, vertical = 8.dp)
                       .testTag("verdict_blocked_badge"),
                     verticalAlignment = Alignment.CenterVertically
@@ -429,7 +437,7 @@ fun ScanResultScreen(
                     Icon(
                       imageVector = Icons.Default.Block,
                       contentDescription = "Link Blocked",
-                      tint = StatusDanger,
+                      tint = dangerAccent,
                       modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -438,7 +446,7 @@ fun ScanResultScreen(
                       fontFamily = SpaceGrotesk,
                       fontWeight = FontWeight.Bold,
                       fontSize = 12.sp,
-                      color = StatusDanger
+                      color = dangerAccent
                     )
                   }
                 }
@@ -446,8 +454,8 @@ fun ScanResultScreen(
                   Box(
                     modifier = Modifier
                       .clip(RoundedCornerShape(10.dp))
-                      .background(StatusSuspicious.copy(alpha = 0.14f))
-                      .border(1.dp, StatusSuspicious.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                      .background(warnAccent.copy(alpha = if (isDark) 0.14f else 0.10f))
+                      .border(1.dp, warnAccent.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                       .clickable { showSuspiciousConfirmDialog = true }
                       .padding(horizontal = 12.dp, vertical = 8.dp)
                       .testTag("verdict_caution_open_btn")
@@ -456,7 +464,7 @@ fun ScanResultScreen(
                       Icon(
                         imageVector = Icons.Default.WarningAmber,
                         contentDescription = null,
-                        tint = StatusSuspicious,
+                        tint = warnAccent,
                         modifier = Modifier.size(14.dp)
                       )
                       Spacer(modifier = Modifier.width(6.dp))
@@ -465,7 +473,7 @@ fun ScanResultScreen(
                         fontFamily = SpaceGrotesk,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 12.sp,
-                        color = StatusSuspicious
+                        color = warnAccent
                       )
                     }
                   }
@@ -474,8 +482,8 @@ fun ScanResultScreen(
                   Box(
                     modifier = Modifier
                       .clip(RoundedCornerShape(10.dp))
-                      .background(StatusSafe.copy(alpha = 0.14f))
-                      .border(1.dp, StatusSafe.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                      .background(safeAccent.copy(alpha = if (isDark) 0.14f else 0.10f))
+                      .border(1.dp, safeAccent.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                       .clickable { openUrlInExternalBrowser(context, result.inputUrl) }
                       .padding(horizontal = 12.dp, vertical = 8.dp)
                       .testTag("verdict_safe_open_btn")
@@ -484,7 +492,7 @@ fun ScanResultScreen(
                       Icon(
                         imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                         contentDescription = null,
-                        tint = StatusSafe,
+                        tint = safeAccent,
                         modifier = Modifier.size(14.dp)
                       )
                       Spacer(modifier = Modifier.width(6.dp))
@@ -493,7 +501,7 @@ fun ScanResultScreen(
                         fontFamily = SpaceGrotesk,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
-                        color = StatusSafe
+                        color = safeAccent
                       )
                     }
                   }
@@ -511,7 +519,7 @@ fun ScanResultScreen(
               modifier = Modifier
                 .clip(RoundedCornerShape(10.dp))
                 .background(if (isDark) Color(0xFF142A42) else colors.surface)
-                .border(1.dp, CyberCyan.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                .border(1.dp, cyanAccent.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
                 .clickable {
                   if (!isAccessibilityEnabled) {
                     val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
@@ -532,7 +540,7 @@ fun ScanResultScreen(
                 fontFamily = SpaceGrotesk,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 12.sp,
-                color = CyberCyan
+                color = cyanAccent
               )
             }
           }
@@ -639,7 +647,7 @@ fun ScanResultScreen(
                 Icon(
                   imageVector = Icons.Default.VerifiedUser,
                   contentDescription = null,
-                  tint = if (result.overallScore <= 20) StatusSafe else CyberCyan,
+                  tint = if (result.overallScore <= 20) safeAccent else cyanAccent,
                   modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -655,20 +663,34 @@ fun ScanResultScreen(
                     text = scannedDomain,
                     fontFamily = JetBrainsMono,
                     fontSize = 11.sp,
-                    color = CyberCyan
+                    color = cyanAccent
                   )
                 }
               }
 
               Button(
                 onClick = { showWriteReviewDialog = true },
-                colors = ButtonDefaults.buttonColors(containerColor = CyberCyan),
+                colors = ButtonDefaults.buttonColors(
+                  containerColor = if (isDark) CyberCyan else CyberBlue,
+                  contentColor = if (isDark) Color(0xFF071426) else Color.White
+                ),
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
               ) {
-                Icon(Icons.Default.RateReview, contentDescription = null, tint = Color.Black, modifier = Modifier.size(14.dp))
+                Icon(
+                  Icons.Default.RateReview,
+                  contentDescription = null,
+                  tint = if (isDark) Color(0xFF071426) else Color.White,
+                  modifier = Modifier.size(14.dp)
+                )
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("+ Review", fontFamily = SpaceGrotesk, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                Text(
+                  "+ Review",
+                  fontFamily = SpaceGrotesk,
+                  fontSize = 11.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = if (isDark) Color(0xFF071426) else Color.White
+                )
               }
             }
 
@@ -747,6 +769,10 @@ fun ScanResultScreen(
 private fun VerifiedSourcesStrip(result: ThreatAnalysisResult) {
   val colors = MaterialTheme.colorScheme
   val isDark = colors.background.red < 0.5f
+  val cyanAccent = adaptiveCyan(isDark)
+  val safeAccent = adaptiveSafeColor(isDark)
+  val warnAccent = adaptiveWarnColor(isDark)
+  val dangerAccent = adaptiveDangerColor(isDark)
 
   val sourceBadges = remember(result.id, result.evidenceMatrix) {
     if (result.evidenceMatrix.isNotEmpty()) {
@@ -766,7 +792,7 @@ private fun VerifiedSourcesStrip(result: ThreatAnalysisResult) {
 
   CyberGlassCard(
     cornerRadius = 18.dp,
-    glowAccent = CyberCyan.copy(alpha = 0.25f),
+    glowAccent = cyanAccent.copy(alpha = 0.25f),
     contentPadding = 14.dp,
     modifier = Modifier.testTag("verified_sources_strip")
   ) {
@@ -787,7 +813,7 @@ private fun VerifiedSourcesStrip(result: ThreatAnalysisResult) {
         fontFamily = JetBrainsMono,
         fontSize = 10.sp,
         fontWeight = FontWeight.Bold,
-        color = CyberCyan
+        color = cyanAccent
       )
     }
     Spacer(modifier = Modifier.height(8.dp))
@@ -797,10 +823,10 @@ private fun VerifiedSourcesStrip(result: ThreatAnalysisResult) {
     ) {
       items(sourceBadges) { (sourceName, status) ->
         val badgeColor = when (status) {
-          EvidenceStatus.DANGER -> StatusDanger
-          EvidenceStatus.WARNING -> StatusSuspicious
-          EvidenceStatus.VERIFIED -> StatusSafe
-          EvidenceStatus.NEUTRAL -> CyberCyan
+          EvidenceStatus.DANGER -> dangerAccent
+          EvidenceStatus.WARNING -> warnAccent
+          EvidenceStatus.VERIFIED -> safeAccent
+          EvidenceStatus.NEUTRAL -> cyanAccent
         }
         Row(
           modifier = Modifier
@@ -839,11 +865,12 @@ private fun ScanSummaryRow(
 ) {
   val colors = MaterialTheme.colorScheme
   val isDark = colors.background.red < 0.5f
+  val cyanAccent = adaptiveCyan(isDark)
 
   val statusColor = when {
-    riskScore >= 70 -> StatusDanger
-    riskScore >= 35 -> StatusSuspicious
-    else -> StatusSafe
+    riskScore >= 70 -> adaptiveDangerColor(isDark)
+    riskScore >= 35 -> adaptiveWarnColor(isDark)
+    else -> adaptiveSafeColor(isDark)
   }
   val statusIcon = when {
     riskScore >= 70 -> Icons.Default.Dangerous
@@ -868,7 +895,7 @@ private fun ScanSummaryRow(
       Icon(
         imageVector = icon,
         contentDescription = null,
-        tint = CyberCyan,
+        tint = cyanAccent,
         modifier = Modifier.size(18.dp)
       )
     }

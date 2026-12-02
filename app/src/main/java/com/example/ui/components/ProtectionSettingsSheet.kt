@@ -54,12 +54,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
 import com.example.ui.theme.AccentBlue
 import com.example.ui.theme.DevModeCyan
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.SamsungNowbarPurple
 import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.StatusSafe
+import com.example.ui.theme.adaptiveCyan
+import com.example.ui.theme.adaptiveSafeColor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,6 +85,9 @@ fun ProtectionSettingsSheet(
 ) {
   val context = LocalContext.current
   val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
+  val safeAccent = adaptiveSafeColor(isDark)
+  val cyanAccent = adaptiveCyan(isDark)
   var showPrivacyPolicyDialog by remember { mutableStateOf(false) }
 
   ModalBottomSheet(
@@ -243,11 +249,11 @@ fun ProtectionSettingsSheet(
       // 4. Banking & UPI Privacy Shield
       SettingToggleRow(
         icon = Icons.Default.Security,
-        iconTint = if (isBankingPrivacyShield) StatusSafe else colors.onSurfaceVariant,
+        iconTint = if (isBankingPrivacyShield) safeAccent else colors.onSurfaceVariant,
         title = "Banking & UPI Privacy Shield",
         subtitle = "Pauses screen reading in bank suites and UPI apps (Google Pay, PhonePe, YONO, Axis, HDFC, SBIC) to keep PINs & balances private",
         badgeText = if (isBankingPrivacyShield) "Shield Active" else "Disabled",
-        badgeColor = if (isBankingPrivacyShield) StatusSafe else colors.onSurfaceVariant,
+        badgeColor = if (isBankingPrivacyShield) safeAccent else colors.onSurfaceVariant,
         checked = isBankingPrivacyShield,
         onCheckedChange = { onToggleBankingPrivacyShield() },
         extraNote = if (isBankingAppCurrentlyActive) "🔒 Shielding ${detectedBankingAppName ?: "Banking Suite"} (Screen reading paused)" else null
@@ -258,11 +264,11 @@ fun ProtectionSettingsSheet(
       // 5. Automation Mode (Screen Auto-Guard)
       SettingToggleRow(
         icon = Icons.Default.AutoAwesome,
-        iconTint = if (isAutomationMode) DevModeCyan else colors.onSurfaceVariant,
+        iconTint = if (isAutomationMode) cyanAccent else colors.onSurfaceVariant,
         title = "Proactive Screen Auto-Guard",
         subtitle = "Scans on-screen links automatically across SMS, WhatsApp & Chrome before you tap",
         badgeText = if (isAutomationMode) "Auto-Scan" else "Manual",
-        badgeColor = if (isAutomationMode) DevModeCyan else colors.onSurfaceVariant,
+        badgeColor = if (isAutomationMode) cyanAccent else colors.onSurfaceVariant,
         checked = isAutomationMode,
         onCheckedChange = { onToggleAutomationMode() }
       )
@@ -407,7 +413,7 @@ fun ProtectionSettingsSheet(
               val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://sites.google.com/view/privacypolicyforscamshield360/home"))
               context.startActivity(intent)
             },
-            colors = ButtonDefaults.buttonColors(containerColor = AccentBlue, contentColor = colors.surface)
+            colors = ButtonDefaults.buttonColors(containerColor = AccentBlue, contentColor = Color.White)
           ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
               Text("Open Web Policy", fontFamily = SpaceGrotesk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -510,7 +516,7 @@ private fun SettingToggleRow(
             text = extraNote,
             fontFamily = JetBrainsMono,
             fontSize = 10.sp,
-            color = StatusSafe,
+            color = adaptiveSafeColor(colors.background.red < 0.5f),
             fontWeight = FontWeight.Bold
           )
         }

@@ -49,6 +49,10 @@ import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSafe
 import com.example.ui.theme.StatusSuspicious
+import com.example.ui.theme.adaptiveCyan
+import com.example.ui.theme.adaptiveDangerColor
+import com.example.ui.theme.adaptiveSafeColor
+import com.example.ui.theme.adaptiveWarnColor
 
 @Composable
 fun AttackSimulationCard(
@@ -59,6 +63,7 @@ fun AttackSimulationCard(
 ) {
   var isExpanded by remember { mutableStateOf(true) }
   val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
 
   Column(
     modifier = modifier
@@ -82,7 +87,7 @@ fun AttackSimulationCard(
       Icon(
         imageVector = Icons.Default.Shield,
         contentDescription = null,
-        tint = if (isSafe) StatusSafe else AccentBlue,
+        tint = if (isSafe) adaptiveSafeColor(isDark) else AccentBlue,
         modifier = Modifier.size(16.dp)
       )
       Spacer(modifier = Modifier.width(8.dp))
@@ -166,12 +171,13 @@ private fun SimpleStepItem(
   isDevMode: Boolean
 ) {
   val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
   val stageColor = when (step.stage) {
-    "Verified", "Protected" -> StatusSafe
-    "Session" -> CyberCyan
-    "Bait" -> StatusSuspicious
+    "Verified", "Protected" -> adaptiveSafeColor(isDark)
+    "Session" -> adaptiveCyan(isDark)
+    "Bait" -> adaptiveWarnColor(isDark)
     "Routing" -> AccentBlue
-    "Payload", "Impersonation", "Theft", "Hijack" -> StatusDanger
+    "Payload", "Impersonation", "Theft", "Hijack" -> adaptiveDangerColor(isDark)
     else -> colors.onSurface
   }
 

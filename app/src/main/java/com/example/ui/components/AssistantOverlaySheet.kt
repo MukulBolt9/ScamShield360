@@ -87,6 +87,9 @@ import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSafe
 import com.example.ui.theme.StatusSuspicious
+import com.example.ui.theme.adaptiveDangerColor
+import com.example.ui.theme.adaptiveSafeColor
+import com.example.ui.theme.adaptiveWarnColor
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
@@ -106,6 +109,9 @@ fun AssistantOverlaySheet(
   val context = LocalContext.current
   val colors = MaterialTheme.colorScheme
   val isDark = colors.background.red < 0.5f
+  val safeAccent = adaptiveSafeColor(isDark)
+  val warnAccent = adaptiveWarnColor(isDark)
+  val dangerAccent = adaptiveDangerColor(isDark)
   val coroutineScope = rememberCoroutineScope()
 
   var isScanning by remember { mutableStateOf(true) }
@@ -355,9 +361,9 @@ fun AssistantOverlaySheet(
             else -> ThreatLevel.SAFE
           }
           val topColor = when (topLevel) {
-            ThreatLevel.DANGER -> StatusDanger
-            ThreatLevel.SUSPICIOUS -> StatusSuspicious
-            ThreatLevel.SAFE -> StatusSafe
+            ThreatLevel.DANGER -> dangerAccent
+            ThreatLevel.SUSPICIOUS -> warnAccent
+            ThreatLevel.SAFE -> safeAccent
           }
 
           Box(
@@ -388,9 +394,9 @@ fun AssistantOverlaySheet(
           items(scannedEntries) { entry ->
             val result = entry.result
             val levelColor = when (result.threatLevel) {
-              ThreatLevel.DANGER -> StatusDanger
-              ThreatLevel.SUSPICIOUS -> StatusSuspicious
-              ThreatLevel.SAFE -> StatusSafe
+              ThreatLevel.DANGER -> dangerAccent
+              ThreatLevel.SUSPICIOUS -> warnAccent
+              ThreatLevel.SAFE -> safeAccent
             }
 
             Column(
@@ -463,7 +469,7 @@ fun AssistantOverlaySheet(
               if (result.identityConsistency != null) {
                 Spacer(modifier = Modifier.height(4.dp))
                 val isMatch = result.identityConsistency.isDomainMatched
-                val matchColor = if (isMatch) StatusSafe else StatusDanger
+                val matchColor = if (isMatch) safeAccent else dangerAccent
                 Row(
                   modifier = Modifier
                     .fillMaxWidth()
@@ -492,7 +498,7 @@ fun AssistantOverlaySheet(
                 verticalAlignment = Alignment.CenterVertically
               ) {
                 val dangerCount = result.evidenceMatrix.count { it.status == com.example.data.model.EvidenceStatus.DANGER }
-                val badgeColor = if (dangerCount > 0) StatusDanger else StatusSafe
+                val badgeColor = if (dangerCount > 0) dangerAccent else safeAccent
                 Box(
                   modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
@@ -524,7 +530,7 @@ fun AssistantOverlaySheet(
                   modifier = Modifier.weight(1f),
                   colors = ButtonDefaults.buttonColors(
                     containerColor = AccentBlue,
-                    contentColor = colors.surface
+                    contentColor = Color.White
                   ),
                   shape = RoundedCornerShape(10.dp)
                 ) {
@@ -593,7 +599,7 @@ fun AssistantOverlaySheet(
           Icon(
             imageVector = Icons.Default.WarningAmber,
             contentDescription = null,
-            tint = DevModeAmber,
+            tint = warnAccent,
             modifier = Modifier.size(24.dp)
           )
           Spacer(modifier = Modifier.height(6.dp))
@@ -688,7 +694,7 @@ fun AssistantOverlaySheet(
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(
               containerColor = AccentBlue,
-              contentColor = colors.surface
+              contentColor = Color.White
             ),
             enabled = manualInputText.isNotBlank() && !isScanning
           ) {

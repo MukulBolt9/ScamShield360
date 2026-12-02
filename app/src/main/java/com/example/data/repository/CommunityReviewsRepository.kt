@@ -95,8 +95,24 @@ class CommunityReviewsRepository(private val context: Context) {
     }
   }
 
+  private fun isSbi123Review(
+    id: String,
+    domain: String,
+    url: String,
+    reviewText: String,
+    authorName: String
+  ): Boolean {
+    return id.contains("sbi123", ignoreCase = true) ||
+      domain.contains("sbi123", ignoreCase = true) ||
+      url.contains("sbi123", ignoreCase = true) ||
+      reviewText.contains("sbi123", ignoreCase = true) ||
+      authorName.contains("sbi123", ignoreCase = true)
+  }
+
   val localReviews: Flow<List<FirestoreWebsiteReview>> = dao.getAllReviews().map { entities ->
-    entities.map { it.toModel() }
+    entities
+      .filterNot { isSbi123Review(it.id, it.domain, it.url, it.reviewText, it.authorName) }
+      .map { it.toModel() }
   }
 
   fun getReviewsForDomain(domain: String): Flow<List<FirestoreWebsiteReview>> {
@@ -293,9 +309,9 @@ class CommunityReviewsRepository(private val context: Context) {
     helpfulPrefs.edit().putStringSet("voted_ids", updatedVotes).apply()
 
     dao.incrementHelpful(id)
-    val authUser = safeCurrentUser() ?: com.example.security.GoogleAuthHelper.ensureAnonymousSession()
+    val authUser = safeCurrentUser()
     val db = firestore
-    if (authUser != null && db != null && !id.startsWith("seed_")) {
+    if (authUser != null && !authUser.isAnonymous && db != null && !id.startsWith("seed_")) {
       try {
         db.collection("website_reviews").document(id)
           .update("helpfulCount", FieldValue.increment(1))
@@ -365,13 +381,21 @@ class CommunityReviewsRepository(private val context: Context) {
         }
         if (snapshot != null) {
           _isCloudSynced.value = true
-          val reviews = snapshot.documents.mapNotNull { doc ->
+          val allSynced = snapshot.documents.mapNotNull { doc ->
             try {
               doc.toObject(FirestoreWebsiteReview::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
             } catch (_: Exception) { null }
           }
+          val removedSbi = allSynced.filter { isSbi123Review(it.id, it.domain, it.url, it.reviewText, it.authorName) }
+          if (removedSbi.isNotEmpty() && !authUser.isAnonymous) {
+            removedSbi.filter { it.userId == authUser.uid && it.id.isNotBlank() }.forEach { stale ->
+              db.collection("website_reviews").document(stale.id).delete()
+            }
+          }
+          val reviews = allSynced.filterNot { isSbi123Review(it.id, it.domain, it.url, it.reviewText, it.authorName) }
           _cloudReviews.value = reviews
           scope.launch {
+            dao.deleteSbi123Reviews()
             val entities = reviews.map { r ->
               WebsiteReviewEntity(
                 id = r.id.ifBlank { UUID.randomUUID().toString() },

@@ -37,6 +37,9 @@ import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSafe
 import com.example.ui.theme.StatusSuspicious
+import com.example.ui.theme.adaptiveDangerColor
+import com.example.ui.theme.adaptiveSafeColor
+import com.example.ui.theme.adaptiveWarnColor
 
 @Composable
 fun AiFindingsCard(
@@ -46,6 +49,8 @@ fun AiFindingsCard(
   threatLevel: ThreatLevel = ThreatLevel.SUSPICIOUS
 ) {
   val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
+  val safeAccent = adaptiveSafeColor(isDark)
   val isSafe = threatLevel == ThreatLevel.SAFE
 
   Column(
@@ -65,7 +70,7 @@ fun AiFindingsCard(
       Icon(
         imageVector = Icons.Default.Psychology,
         contentDescription = null,
-        tint = if (isSafe) StatusSafe else AccentBlue,
+        tint = if (isSafe) safeAccent else AccentBlue,
         modifier = Modifier.size(20.dp)
       )
       Spacer(modifier = Modifier.width(8.dp))
@@ -112,13 +117,16 @@ fun AiFindingsCard(
 private fun FindingItemRow(finding: AiFinding, isDevMode: Boolean) {
   val colors = MaterialTheme.colorScheme
   val isDark = colors.background.red < 0.5f
+  val dangerAccent = adaptiveDangerColor(isDark)
+  val warnAccent = adaptiveWarnColor(isDark)
+  val safeAccent = adaptiveSafeColor(isDark)
 
   val (sevColor, sevBg) = when (finding.severity) {
-    FindingSeverity.CRITICAL -> Pair(StatusDanger, StatusDanger.copy(alpha = if (isDark) 0.18f else 0.12f))
-    FindingSeverity.HIGH -> Pair(StatusDanger, StatusDanger.copy(alpha = if (isDark) 0.15f else 0.10f))
-    FindingSeverity.MEDIUM -> Pair(StatusSuspicious, StatusSuspicious.copy(alpha = if (isDark) 0.15f else 0.10f))
+    FindingSeverity.CRITICAL -> Pair(dangerAccent, StatusDanger.copy(alpha = if (isDark) 0.18f else 0.12f))
+    FindingSeverity.HIGH -> Pair(dangerAccent, StatusDanger.copy(alpha = if (isDark) 0.15f else 0.10f))
+    FindingSeverity.MEDIUM -> Pair(warnAccent, StatusSuspicious.copy(alpha = if (isDark) 0.15f else 0.10f))
     FindingSeverity.LOW -> Pair(colors.onSurfaceVariant, colors.surface)
-    FindingSeverity.INFO -> Pair(StatusSafe, StatusSafe.copy(alpha = if (isDark) 0.18f else 0.12f))
+    FindingSeverity.INFO -> Pair(safeAccent, StatusSafe.copy(alpha = if (isDark) 0.18f else 0.12f))
   }
 
   Column(

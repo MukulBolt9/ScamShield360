@@ -60,6 +60,11 @@ import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSafe
 import com.example.ui.theme.StatusSuspicious
+import com.example.ui.theme.adaptiveCyan
+import com.example.ui.theme.adaptiveDangerColor
+import com.example.ui.theme.adaptiveSafeColor
+import com.example.ui.theme.adaptiveStarColor
+import com.example.ui.theme.adaptiveWarnColor
 import android.widget.Toast
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -93,6 +98,7 @@ fun ReviewCard(
 ) {
   val colors = MaterialTheme.colorScheme
   val isDark = colors.background.red < 0.5f
+  val cyanAccent = adaptiveCyan(isDark)
   var showDeleteConfirm by remember { mutableStateOf(false) }
 
   if (showDeleteConfirm) {
@@ -129,9 +135,9 @@ fun ReviewCard(
   }
 
   val verdictColor = when (review.verdict.uppercase()) {
-    "SAFE" -> StatusSafe
-    "SUSPICIOUS" -> StatusSuspicious
-    else -> StatusDanger
+    "SAFE" -> adaptiveSafeColor(isDark)
+    "SUSPICIOUS" -> adaptiveWarnColor(isDark)
+    else -> adaptiveDangerColor(isDark)
   }
 
   val dateStr = remember(review.createdAt) {
@@ -254,7 +260,7 @@ fun ReviewCard(
             text = helpfulSummary,
             fontFamily = SpaceGrotesk,
             fontSize = 11.sp,
-            color = if (review.helpfulCount > 0) CyberCyan else colors.onSurfaceVariant.copy(alpha = 0.8f)
+            color = if (review.helpfulCount > 0) cyanAccent else colors.onSurfaceVariant.copy(alpha = 0.8f)
           )
         }
 
@@ -262,12 +268,12 @@ fun ReviewCard(
           modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
             .background(
-              if (hasVotedHelpful) CyberCyan.copy(alpha = 0.22f)
+              if (hasVotedHelpful) cyanAccent.copy(alpha = if (isDark) 0.22f else 0.14f)
               else if (isDark) Color(0x22132D4A) else colors.surfaceVariant
             )
             .border(
               1.dp,
-              if (hasVotedHelpful) CyberCyan.copy(alpha = 0.6f) else Color.Transparent,
+              if (hasVotedHelpful) cyanAccent.copy(alpha = 0.6f) else colors.outline.copy(alpha = 0.45f),
               RoundedCornerShape(10.dp)
             )
             .clickable(enabled = !hasVotedHelpful, onClick = onHelpfulClick)
@@ -278,7 +284,7 @@ fun ReviewCard(
           Icon(
             imageVector = if (hasVotedHelpful) Icons.Default.ThumbUp else Icons.Default.ThumbUpOffAlt,
             contentDescription = "Helpful",
-            tint = CyberCyan,
+            tint = cyanAccent,
             modifier = Modifier.size(14.dp)
           )
           Spacer(modifier = Modifier.width(5.dp))
@@ -287,7 +293,7 @@ fun ReviewCard(
             fontFamily = SpaceGrotesk,
             fontWeight = if (hasVotedHelpful) FontWeight.Bold else FontWeight.SemiBold,
             fontSize = 11.sp,
-            color = CyberCyan
+            color = cyanAccent
           )
         }
       }
@@ -305,9 +311,9 @@ fun DomainTrustSummaryCard(
   val isDark = colors.background.red < 0.5f
 
   val consensusColor = when (summary.consensusVerdict) {
-    "VERIFIED_SAFE" -> StatusSafe
-    "SCAM_ALERT" -> StatusDanger
-    else -> StatusSuspicious
+    "VERIFIED_SAFE" -> adaptiveSafeColor(isDark)
+    "SCAM_ALERT" -> adaptiveDangerColor(isDark)
+    else -> adaptiveWarnColor(isDark)
   }
 
   CyberGlassCard(
@@ -421,12 +427,18 @@ fun WriteReviewDialog(
   var isSigningIn by remember { mutableStateOf(false) }
 
   val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
+  val cyanAccent = adaptiveCyan(isDark)
+  val safeAccent = adaptiveSafeColor(isDark)
+  val warnAccent = adaptiveWarnColor(isDark)
+  val dangerAccent = adaptiveDangerColor(isDark)
+  val starTextAccent = adaptiveStarColor(isDark)
 
   AlertDialog(
     onDismissRequest = onDismiss,
     title = {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Default.RateReview, contentDescription = null, tint = CyberCyan)
+        Icon(Icons.Default.RateReview, contentDescription = null, tint = cyanAccent)
         Spacer(modifier = Modifier.width(8.dp))
         Text("Submit Website Review", fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 18.sp)
       }
@@ -450,14 +462,14 @@ fun WriteReviewDialog(
             modifier = Modifier
               .fillMaxWidth()
               .clip(RoundedCornerShape(12.dp))
-              .background(StatusSuspicious.copy(alpha = 0.12f))
-              .border(1.dp, StatusSuspicious.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+              .background(warnAccent.copy(alpha = 0.12f))
+              .border(1.dp, warnAccent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
               .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
           ) {
             Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-              Icon(Icons.Default.Lock, contentDescription = null, tint = StatusSuspicious, modifier = Modifier.size(16.dp))
+              Icon(Icons.Default.Lock, contentDescription = null, tint = warnAccent, modifier = Modifier.size(16.dp))
               Spacer(modifier = Modifier.width(8.dp))
               Column {
                 Text(
@@ -465,10 +477,10 @@ fun WriteReviewDialog(
                   fontFamily = SpaceGrotesk,
                   fontWeight = FontWeight.Bold,
                   fontSize = 11.sp,
-                  color = StatusSuspicious
+                  color = warnAccent
                 )
                 Text(
-                  text = "Anonymous guests can mark reviews helpful. Sign in with Google to post or delete reviews.",
+                  text = "Sign in with Google to publish or manage your website reviews.",
                   fontFamily = SpaceGrotesk,
                   fontSize = 10.sp,
                   color = colors.onSurfaceVariant
@@ -508,7 +520,7 @@ fun WriteReviewDialog(
                 fontFamily = SpaceGrotesk,
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
-                color = CyberCyan
+                color = cyanAccent
               )
             }
           }
@@ -517,17 +529,17 @@ fun WriteReviewDialog(
             modifier = Modifier
               .fillMaxWidth()
               .clip(RoundedCornerShape(10.dp))
-              .background(StatusSafe.copy(alpha = 0.12f))
+              .background(safeAccent.copy(alpha = 0.12f))
               .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
           ) {
-            Icon(Icons.Default.CloudDone, contentDescription = null, tint = StatusSafe, modifier = Modifier.size(14.dp))
+            Icon(Icons.Default.CloudDone, contentDescription = null, tint = safeAccent, modifier = Modifier.size(14.dp))
             Spacer(modifier = Modifier.width(6.dp))
             Text(
               text = "Posting as ${currentUser?.email ?: currentUser?.displayName ?: "Signed-in Member"}",
               fontFamily = SpaceGrotesk,
               fontSize = 11.sp,
-              color = StatusSafe
+              color = safeAccent
             )
           }
         }
@@ -568,7 +580,7 @@ fun WriteReviewDialog(
               fontFamily = JetBrainsMono,
               fontSize = 11.sp,
               fontWeight = FontWeight.Bold,
-              color = Color(0xFFFBBF24)
+              color = starTextAccent
             )
           }
           Spacer(modifier = Modifier.height(6.dp))
@@ -603,16 +615,16 @@ fun WriteReviewDialog(
           listOf("SAFE", "SUSPICIOUS", "SCAM", "PHISHING").forEach { v ->
             val selected = verdict == v
             val chipColor = when (v) {
-              "SAFE" -> StatusSafe
-              "SUSPICIOUS" -> StatusSuspicious
-              else -> StatusDanger
+              "SAFE" -> safeAccent
+              "SUSPICIOUS" -> warnAccent
+              else -> dangerAccent
             }
             FilterChip(
               selected = selected,
               onClick = { verdict = v },
               label = { Text(v, fontSize = 10.sp, fontWeight = FontWeight.Bold) },
               colors = FilterChipDefaults.filterChipColors(
-                selectedContainerColor = chipColor.copy(alpha = 0.25f),
+                selectedContainerColor = chipColor.copy(alpha = if (isDark) 0.25f else 0.16f),
                 selectedLabelColor = chipColor
               ),
               modifier = Modifier.testTag("verdict_chip_$v")
@@ -686,6 +698,7 @@ fun AppFeedbackDialog(
   onDismiss: () -> Unit,
   onSubmit: (rating: Int, text: String, name: String) -> Unit
 ) {
+  val isDark = MaterialTheme.colorScheme.background.red < 0.5f
   var rating by remember { mutableIntStateOf(5) }
   var feedbackText by remember { mutableStateOf("") }
   var authorName by remember { mutableStateOf("") }
@@ -695,7 +708,7 @@ fun AppFeedbackDialog(
     onDismissRequest = onDismiss,
     title = {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = CyberCyan)
+        Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = adaptiveCyan(isDark))
         Spacer(modifier = Modifier.width(8.dp))
         Text("Rate ScamShield 360", fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, fontSize = 18.sp)
       }

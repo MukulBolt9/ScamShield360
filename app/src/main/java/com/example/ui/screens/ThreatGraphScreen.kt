@@ -64,6 +64,10 @@ import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSafe
 import com.example.ui.theme.StatusSuspicious
+import com.example.ui.theme.adaptiveCyan
+import com.example.ui.theme.adaptiveDangerColor
+import com.example.ui.theme.adaptiveSafeColor
+import com.example.ui.theme.adaptiveWarnColor
 
 @Composable
 fun ThreatGraphScreen(
@@ -84,6 +88,10 @@ fun ThreatGraphScreen(
   val context = LocalContext.current
   val colors = MaterialTheme.colorScheme
   val isDark = colors.background.red < 0.5f
+  val cyanAccent = adaptiveCyan(isDark)
+  val safeAccent = adaptiveSafeColor(isDark)
+  val warnAccent = adaptiveWarnColor(isDark)
+  val dangerAccent = adaptiveDangerColor(isDark)
 
   val totalScans = savedReports.size
   val dangerCount = savedReports.count { it.threatLevel == ThreatLevel.DANGER }
@@ -135,7 +143,7 @@ fun ThreatGraphScreen(
             Icon(
               imageVector = if (isDevMode) Icons.Default.Build else Icons.AutoMirrored.Filled.ShowChart,
               contentDescription = null,
-              tint = if (isDevMode) DevModeAmber else CyberCyan,
+              tint = if (isDevMode) warnAccent else cyanAccent,
               modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -153,9 +161,9 @@ fun ThreatGraphScreen(
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             color = when {
-              avgRisk >= 70 -> StatusDanger
-              avgRisk >= 35 -> StatusSuspicious
-              else -> StatusSafe
+              avgRisk >= 70 -> dangerAccent
+              avgRisk >= 35 -> warnAccent
+              else -> safeAccent
             }
           )
         }
@@ -166,10 +174,10 @@ fun ThreatGraphScreen(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-          AnalyticsCounterTile("Scans", "$totalScans", CyberCyan, Modifier.weight(1f))
-          AnalyticsCounterTile("Danger", "$dangerCount", StatusDanger, Modifier.weight(1f))
-          AnalyticsCounterTile("Warn", "$suspiciousCount", StatusSuspicious, Modifier.weight(1f))
-          AnalyticsCounterTile("Safe", "$safeCount", StatusSafe, Modifier.weight(1f))
+          AnalyticsCounterTile("Scans", "$totalScans", cyanAccent, Modifier.weight(1f))
+          AnalyticsCounterTile("Danger", "$dangerCount", dangerAccent, Modifier.weight(1f))
+          AnalyticsCounterTile("Warn", "$suspiciousCount", warnAccent, Modifier.weight(1f))
+          AnalyticsCounterTile("Safe", "$safeCount", safeAccent, Modifier.weight(1f))
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -225,7 +233,7 @@ fun ThreatGraphScreen(
           Icon(
             imageVector = Icons.Default.Dns,
             contentDescription = null,
-            tint = StatusSuspicious,
+            tint = warnAccent,
             modifier = Modifier.size(18.dp)
           )
           Spacer(modifier = Modifier.width(8.dp))
@@ -258,7 +266,7 @@ fun ThreatGraphScreen(
           singleLine = true,
           shape = RoundedCornerShape(14.dp),
           colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = StatusSuspicious,
+            focusedBorderColor = warnAccent,
             unfocusedBorderColor = colors.outline,
             focusedTextColor = colors.onSurface,
             unfocusedTextColor = colors.onSurface,
@@ -269,7 +277,7 @@ fun ThreatGraphScreen(
             Icon(
               imageVector = Icons.Default.Search,
               contentDescription = null,
-              tint = StatusSuspicious,
+              tint = warnAccent,
               modifier = Modifier.size(18.dp)
             )
           }
@@ -277,9 +285,9 @@ fun ThreatGraphScreen(
 
         if (typosquatResult != null) {
           val resultColor = when {
-            typosquatResult.riskScore > 40 -> StatusDanger
-            typosquatResult.riskScore > 15 -> StatusSuspicious
-            else -> StatusSafe
+            typosquatResult.riskScore > 40 -> dangerAccent
+            typosquatResult.riskScore > 15 -> warnAccent
+            else -> safeAccent
           }
 
           Spacer(modifier = Modifier.height(12.dp))
@@ -310,7 +318,7 @@ fun ThreatGraphScreen(
                   fontFamily = SpaceGrotesk,
                   fontSize = 12.sp,
                   fontWeight = FontWeight.Bold,
-                  color = StatusDanger
+                  color = dangerAccent
                 )
               }
             }
@@ -320,7 +328,7 @@ fun ThreatGraphScreen(
                 text = "No lookalike characters or brand spoofing detected.",
                 fontFamily = SpaceGrotesk,
                 fontSize = 12.sp,
-                color = StatusSafe
+                color = safeAccent
               )
             } else {
               typosquatResult.redFlags.forEach { flag ->
@@ -350,7 +358,7 @@ fun ThreatGraphScreen(
           Icon(
             imageVector = Icons.Default.Shield,
             contentDescription = null,
-            tint = CyberCyan,
+            tint = cyanAccent,
             modifier = Modifier.size(18.dp)
           )
           Spacer(modifier = Modifier.width(8.dp))
@@ -383,7 +391,7 @@ fun ThreatGraphScreen(
           singleLine = true,
           shape = RoundedCornerShape(14.dp),
           colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = CyberCyan,
+            focusedBorderColor = cyanAccent,
             unfocusedBorderColor = colors.outline,
             focusedTextColor = colors.onSurface,
             unfocusedTextColor = colors.onSurface,
@@ -432,7 +440,7 @@ fun ThreatGraphScreen(
               .fillMaxWidth()
               .clip(RoundedCornerShape(12.dp))
               .background(if (isDark) Color(0xFF0B1B2D) else colors.surfaceVariant)
-              .border(1.dp, CyberCyan.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+              .border(1.dp, cyanAccent.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
               .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -441,7 +449,7 @@ fun ThreatGraphScreen(
               text = defangOutput,
               fontFamily = JetBrainsMono,
               fontSize = 12.sp,
-              color = CyberCyan,
+              color = cyanAccent,
               modifier = Modifier.weight(1f)
             )
             IconButton(
@@ -455,7 +463,7 @@ fun ThreatGraphScreen(
               Icon(
                 imageVector = Icons.Default.ContentCopy,
                 contentDescription = "Copy defanged link",
-                tint = CyberCyan,
+                tint = cyanAccent,
                 modifier = Modifier.size(18.dp)
               )
             }

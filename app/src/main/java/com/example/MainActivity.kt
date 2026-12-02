@@ -132,11 +132,7 @@ class MainActivity : FragmentActivity() {
           credentialManager = credentialManager,
           scope = this,
           onAuthSuccess = { viewModel.refreshCurrentUser() },
-          onUnauthenticated = {
-            GoogleAuthHelper.ensureAnonymousSessionAsync(scope = this) {
-              viewModel.refreshCurrentUser()
-            }
-          }
+          onUnauthenticated = { viewModel.refreshCurrentUser() }
         )
       }
 

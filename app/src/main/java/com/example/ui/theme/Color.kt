@@ -76,3 +76,12 @@ val MinimalDivider = CyberDivider
 val TextPrimary = CyberTextPrimary
 val TextSecondary = CyberTextSecondary
 val TextMuted = CyberTextMuted
+
+// High-contrast adaptive colors for both Dark Cyber mode and Light Aerospace mode
+fun adaptiveCyan(isDark: Boolean): Color = if (isDark) CyberCyan else Color(0xFF007791)
+fun adaptiveSafeColor(isDark: Boolean): Color = if (isDark) StatusSafe else Color(0xFF0B7A56)
+fun adaptiveWarnColor(isDark: Boolean): Color = if (isDark) StatusSuspicious else Color(0xFFB45309)
+fun adaptiveDangerColor(isDark: Boolean): Color = if (isDark) StatusDanger else Color(0xFFC81E1E)
+fun adaptivePurple(isDark: Boolean): Color = if (isDark) CyberPurple else Color(0xFF5333D6)
+fun adaptiveStarColor(isDark: Boolean): Color = if (isDark) Color(0xFFFBBF24) else Color(0xFFB45309)
+

@@ -65,6 +65,9 @@ import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.StatusSafe
 import com.example.ui.theme.StatusSuspicious
+import com.example.ui.theme.adaptiveCyan
+import com.example.ui.theme.adaptiveSafeColor
+import com.example.ui.theme.adaptiveWarnColor
 
 import com.example.data.model.DomainTrustSummary
 import com.example.data.model.FirestoreWebsiteReview
@@ -188,7 +191,7 @@ fun ProtectionHubScreen(
                     Color(0xFF0C2238)
                   )
                 } else {
-                  listOf(colors.surfaceVariant, Color.White, colors.surfaceVariant)
+                  listOf(Color(0xFFE3ECF6), Color(0xFFFFFFFF), Color(0xFFE3ECF6))
                 }
               )
             )
@@ -211,15 +214,15 @@ fun ProtectionHubScreen(
               },
               highlight = { Highlight.Default },
               onDrawSurface = {
-                drawRect(if (isDark) Color(0x220E243D) else Color.White.copy(alpha = 0.42f))
+                drawRect(if (isDark) Color(0x220E243D) else Color(0xB3FFFFFF))
               }
             )
             .border(
               width = 1.dp,
               brush = Brush.verticalGradient(
                 listOf(
-                  if (isDark) Color.White.copy(alpha = 0.36f) else Color.White.copy(alpha = 0.85f),
-                  if (isDark) CyberCyan.copy(alpha = 0.22f) else colors.outline.copy(alpha = 0.45f)
+                  if (isDark) Color.White.copy(alpha = 0.36f) else Color.White.copy(alpha = 0.95f),
+                  if (isDark) CyberCyan.copy(alpha = 0.22f) else colors.outline.copy(alpha = 0.8f)
                 )
               ),
               shape = RoundedCornerShape(16.dp)
@@ -338,6 +341,10 @@ private fun ShieldsTabContent(
 ) {
   val context = LocalContext.current
   val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
+  val cyanAccent = adaptiveCyan(isDark)
+  val safeAccent = adaptiveSafeColor(isDark)
+  val warnAccent = adaptiveWarnColor(isDark)
 
   LazyColumn(
     modifier = Modifier
@@ -374,7 +381,7 @@ private fun ShieldsTabContent(
             Icon(
               imageVector = Icons.Default.Smartphone,
               contentDescription = null,
-              tint = CyberCyan,
+              tint = cyanAccent,
               modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -390,8 +397,8 @@ private fun ShieldsTabContent(
           Box(
             modifier = Modifier
               .clip(RoundedCornerShape(10.dp))
-              .background(CyberCyan.copy(alpha = 0.14f))
-              .border(1.dp, CyberCyan.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+              .background(cyanAccent.copy(alpha = 0.14f))
+              .border(1.dp, cyanAccent.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
               .clickable(onClick = onOpenPromotionSettings)
               .padding(horizontal = 10.dp, vertical = 6.dp)
           ) {
@@ -401,13 +408,13 @@ private fun ShieldsTabContent(
                 fontFamily = SpaceGrotesk,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = CyberCyan
+                color = cyanAccent
               )
               Spacer(modifier = Modifier.width(4.dp))
               Icon(
                 imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                 contentDescription = "Open Promotion Settings",
-                tint = CyberCyan,
+                tint = cyanAccent,
                 modifier = Modifier.size(12.dp)
               )
             }
@@ -477,7 +484,7 @@ private fun ShieldsTabContent(
             Icon(
               imageVector = Icons.Default.AutoAwesome,
               contentDescription = null,
-              tint = CyberCyan,
+              tint = cyanAccent,
               modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -493,7 +500,7 @@ private fun ShieldsTabContent(
                 text = if (isAccessibilityEnabled) "Accessibility Service Connected" else "Accessibility Permission Needed",
                 fontFamily = JetBrainsMono,
                 fontSize = 10.sp,
-                color = if (isAccessibilityEnabled) StatusSafe else StatusSuspicious
+                color = if (isAccessibilityEnabled) safeAccent else warnAccent
               )
             }
           }
@@ -519,8 +526,8 @@ private fun ShieldsTabContent(
           Box(
             modifier = Modifier
               .clip(RoundedCornerShape(10.dp))
-              .background(StatusSuspicious.copy(alpha = 0.14f))
-              .border(1.dp, StatusSuspicious.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+              .background(warnAccent.copy(alpha = 0.14f))
+              .border(1.dp, warnAccent.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
               .clickable {
                 val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
                   flags = Intent.FLAG_ACTIVITY_NEW_TASK
@@ -534,7 +541,7 @@ private fun ShieldsTabContent(
               fontFamily = SpaceGrotesk,
               fontSize = 12.sp,
               fontWeight = FontWeight.Bold,
-              color = StatusSuspicious
+              color = warnAccent
             )
           }
         }
@@ -572,6 +579,13 @@ private fun ShieldToggleCard(
   extraNote: String? = null
 ) {
   val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
+  val resolvedAccent = when (accent) {
+    CyberCyan -> adaptiveCyan(isDark)
+    StatusSafe -> adaptiveSafeColor(isDark)
+    StatusSuspicious -> adaptiveWarnColor(isDark)
+    else -> accent
+  }
 
   CyberGlassCard(
     cornerRadius = 20.dp,
@@ -588,7 +602,7 @@ private fun ShieldToggleCard(
           Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (checked) accent else colors.onSurfaceVariant,
+            tint = if (checked) resolvedAccent else colors.onSurfaceVariant,
             modifier = Modifier.size(18.dp)
           )
           Spacer(modifier = Modifier.width(8.dp))
@@ -604,7 +618,7 @@ private fun ShieldToggleCard(
           Box(
             modifier = Modifier
               .clip(RoundedCornerShape(6.dp))
-              .background(if (checked) accent.copy(alpha = 0.16f) else colors.outline.copy(alpha = 0.3f))
+              .background(if (checked) resolvedAccent.copy(alpha = 0.16f) else colors.outline.copy(alpha = 0.3f))
               .padding(horizontal = 6.dp, vertical = 2.dp)
           ) {
             Text(
@@ -612,7 +626,7 @@ private fun ShieldToggleCard(
               fontFamily = JetBrainsMono,
               fontSize = 8.sp,
               fontWeight = FontWeight.Bold,
-              color = if (checked) accent else colors.onSurfaceVariant
+              color = if (checked) resolvedAccent else colors.onSurfaceVariant
             )
           }
         }
@@ -634,7 +648,7 @@ private fun ShieldToggleCard(
             fontFamily = JetBrainsMono,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
-            color = StatusSafe
+            color = adaptiveSafeColor(isDark)
           )
         }
       }
@@ -668,6 +682,9 @@ private fun CommunityReviewsTabContent(
   val context = LocalContext.current
   val colors = MaterialTheme.colorScheme
   val isDark = colors.background.red < 0.5f
+  val cyanAccent = adaptiveCyan(isDark)
+  val safeAccent = adaptiveSafeColor(isDark)
+  val warnAccent = adaptiveWarnColor(isDark)
   val lifecycleScope = LocalLifecycleOwner.current.lifecycleScope
   val credentialManager = remember(context) { CredentialManager.create(context) }
   val isGoogleMember = GoogleAuthHelper.isGoogleMember(currentUser)
@@ -745,7 +762,7 @@ private fun CommunityReviewsTabContent(
             Icon(
               imageVector = if (isGoogleMember || isCloudSynced) Icons.Default.CloudDone else Icons.Default.CloudOff,
               contentDescription = null,
-              tint = if (isGoogleMember) StatusSafe else if (isCloudSynced) CyberCyan else StatusSuspicious,
+              tint = if (isGoogleMember) safeAccent else if (isCloudSynced) cyanAccent else warnAccent,
               modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
@@ -753,7 +770,6 @@ private fun CommunityReviewsTabContent(
               Text(
                 text = when {
                   isGoogleMember -> "Google Member • Posting Active"
-                  currentUser?.isAnonymous == true -> "Anonymous Guest • Likes Only"
                   else -> "Firebase Community Database"
                 },
                 fontFamily = SpaceGrotesk,
@@ -822,9 +838,6 @@ private fun CommunityReviewsTabContent(
                   scope = lifecycleScope,
                   context = context,
                   onSignOutComplete = {
-                    GoogleAuthHelper.ensureAnonymousSessionAsync(lifecycleScope) {
-                      onAuthStateChanged()
-                    }
                     onAuthStateChanged()
                     Toast.makeText(context.applicationContext, "Signed out of Google", Toast.LENGTH_SHORT).show()
                   }
@@ -888,7 +901,7 @@ private fun CommunityReviewsTabContent(
         value = searchQuery,
         onValueChange = onUpdateSearch,
         leadingIcon = {
-          Icon(Icons.Default.Search, contentDescription = "Search", tint = CyberCyan, modifier = Modifier.size(18.dp))
+          Icon(Icons.Default.Search, contentDescription = "Search", tint = cyanAccent, modifier = Modifier.size(18.dp))
         },
         trailingIcon = {
           if (searchQuery.isNotEmpty()) {
@@ -903,8 +916,8 @@ private fun CommunityReviewsTabContent(
         singleLine = true,
         shape = RoundedCornerShape(14.dp),
         colors = OutlinedTextFieldDefaults.colors(
-          focusedBorderColor = CyberCyan,
-          unfocusedBorderColor = colors.outline.copy(alpha = 0.35f),
+          focusedBorderColor = cyanAccent,
+          unfocusedBorderColor = colors.outline.copy(alpha = 0.5f),
           focusedContainerColor = if (isDark) Color(0x22132D4A) else colors.surface,
           unfocusedContainerColor = if (isDark) Color(0x18132D4A) else colors.surface
         ),
@@ -944,14 +957,14 @@ private fun CommunityReviewsTabContent(
               )
             },
             colors = FilterChipDefaults.filterChipColors(
-              selectedContainerColor = CyberCyan.copy(alpha = 0.2f),
-              selectedLabelColor = CyberCyan,
+              selectedContainerColor = cyanAccent.copy(alpha = if (isDark) 0.2f else 0.14f),
+              selectedLabelColor = cyanAccent,
               containerColor = Color.Transparent,
               labelColor = colors.onSurfaceVariant
             ),
             border = FilterChipDefaults.filterChipBorder(
-              borderColor = if (selected) CyberCyan else colors.outline.copy(alpha = 0.3f),
-              selectedBorderColor = CyberCyan,
+              borderColor = if (selected) cyanAccent else colors.outline.copy(alpha = 0.5f),
+              selectedBorderColor = cyanAccent,
               borderWidth = 1.dp,
               selectedBorderWidth = 1.dp,
               enabled = true,

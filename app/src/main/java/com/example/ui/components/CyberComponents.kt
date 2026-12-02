@@ -96,6 +96,7 @@ import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSafe
 import com.example.ui.theme.StatusSuspicious
+import com.example.ui.theme.adaptiveCyan
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -148,6 +149,22 @@ fun CyberAmbientBackdrop(
           ),
           radius = size.width * 0.65f,
           center = Offset(size.width * 0.85f, size.height * 0.42f)
+        )
+      }
+    } else {
+      Canvas(modifier = Modifier.fillMaxSize()) {
+        drawCircle(
+          brush = Brush.radialGradient(
+            colors = listOf(
+              Color(0x1E009CB3),
+              Color(0x0D287BEA),
+              Color.Transparent
+            ),
+            center = Offset(size.width * 0.55f, -size.height * 0.04f),
+            radius = size.width * 0.9f
+          ),
+          radius = size.width * 0.9f,
+          center = Offset(size.width * 0.55f, -size.height * 0.04f)
         )
       }
     }
@@ -228,6 +245,9 @@ fun CyberGradientButton(
   icon: ImageVector? = null,
   height: Dp = 54.dp
 ) {
+  val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
+
   val interactionSource = remember { MutableInteractionSource() }
   val isPressed by interactionSource.collectIsPressedAsState()
   val scale by animateFloatAsState(
@@ -239,9 +259,13 @@ fun CyberGradientButton(
   val shape = RoundedCornerShape(height / 2)
   val bgBrush = if (enabled) {
     CyberButtonGradient
-  } else {
+  } else if (isDark) {
     Brush.horizontalGradient(listOf(Color(0xFF1D3248), Color(0xFF233952)))
+  } else {
+    Brush.horizontalGradient(listOf(Color(0xFFD5E1EE), Color(0xFFC5D5E6)))
   }
+
+  val disabledTextColor = if (isDark) CyberTextSecondary else colors.onSurfaceVariant
 
   Box(
     modifier = modifier
@@ -266,7 +290,7 @@ fun CyberGradientButton(
         Icon(
           imageVector = icon,
           contentDescription = null,
-          tint = if (enabled) Color.White else CyberTextSecondary,
+          tint = if (enabled) Color.White else disabledTextColor,
           modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.width(8.dp))
@@ -276,7 +300,7 @@ fun CyberGradientButton(
         fontFamily = SpaceGrotesk,
         fontWeight = FontWeight.Bold,
         fontSize = 15.sp,
-        color = if (enabled) Color.White else CyberTextSecondary
+        color = if (enabled) Color.White else disabledTextColor
       )
     }
   }
@@ -316,7 +340,7 @@ fun CyberIconCircleButton(
           .padding(10.dp)
           .size(8.dp)
           .clip(CircleShape)
-          .background(CyberCyan)
+          .background(adaptiveCyan(isDark))
           .border(1.dp, colors.background, CircleShape)
       )
     }
@@ -601,7 +625,7 @@ fun CyberFloatingBottomBar(
           },
           onDrawSurface = {
             drawRect(
-              color = if (isDark) Color(0x26132E4D) else Color.White.copy(alpha = 0.42f)
+              color = if (isDark) Color(0x26132E4D) else Color(0xCCF7FAFE)
             )
           }
         )
@@ -609,9 +633,9 @@ fun CyberFloatingBottomBar(
           width = 1.dp,
           brush = Brush.verticalGradient(
             listOf(
-              if (isDark) Color.White.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.85f),
-              if (isDark) CyberCyan.copy(alpha = 0.22f) else colors.outline.copy(alpha = 0.45f),
-              if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.4f)
+              if (isDark) Color.White.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.95f),
+              if (isDark) CyberCyan.copy(alpha = 0.22f) else colors.outline.copy(alpha = 0.85f),
+              if (isDark) Color.White.copy(alpha = 0.14f) else colors.outline.copy(alpha = 0.55f)
             )
           ),
           shape = RoundedCornerShape(34.dp)
@@ -621,6 +645,7 @@ fun CyberFloatingBottomBar(
       horizontalArrangement = Arrangement.SpaceEvenly,
       verticalAlignment = Alignment.CenterVertically
     ) {
+      val centerAccent = adaptiveCyan(isDark)
       items.forEach { (tabIndex, label, icons) ->
         val isSelected = selectedTab == tabIndex
         val isCenterScanner = tabIndex == 2
@@ -629,7 +654,7 @@ fun CyberFloatingBottomBar(
         val iconTint by animateColorAsState(
           targetValue = when {
             isSelected -> Color.White
-            isCenterScanner -> CyberCyan
+            isCenterScanner -> centerAccent
             else -> colors.onSurfaceVariant
           },
           label = "nav_tint"
@@ -646,11 +671,11 @@ fun CyberFloatingBottomBar(
                   .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
               } else if (isCenterScanner) {
                 Modifier
-                  .background(CyberCyan.copy(alpha = 0.16f))
-                  .border(1.dp, CyberCyan.copy(alpha = 0.55f), CircleShape)
+                  .background(centerAccent.copy(alpha = if (isDark) 0.16f else 0.12f))
+                  .border(1.dp, centerAccent.copy(alpha = 0.6f), CircleShape)
               } else {
                 Modifier.background(
-                  if (isDark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.35f)
+                  if (isDark) Color.White.copy(alpha = 0.06f) else colors.surfaceVariant.copy(alpha = 0.65f)
                 )
               }
             )
@@ -685,14 +710,19 @@ fun LiquidGlassSwitch(
   val interactionSource = remember { MutableInteractionSource() }
   val isPressed by interactionSource.collectIsPressedAsState()
 
+  val resolvedCheckedTrack = if (!isDark && checkedTrackColor == CyberCyan) {
+    Color(0xFF0096B4)
+  } else {
+    checkedTrackColor
+  }
   val resolvedUncheckedTrack = uncheckedTrackColor ?: if (isDark) {
     Color(0xFF1A3148)
   } else {
-    colors.outline.copy(alpha = 0.65f)
+    Color(0xFFB3C5D9)
   }
 
   val trackColor by animateColorAsState(
-    targetValue = if (checked) checkedTrackColor else resolvedUncheckedTrack,
+    targetValue = if (checked) resolvedCheckedTrack else resolvedUncheckedTrack,
     animationSpec = tween(durationMillis = 220),
     label = "liquid_switch_track"
   )
@@ -779,16 +809,19 @@ fun LiquidGlassSwitch(
             },
             onDrawSurface = {
               // Translucent crystal droplet tint so the colored track & rim refract noticeably inside the glass
-              drawRect(Color.White.copy(alpha = if (checked) 0.34f else 0.30f))
+              drawRect(
+                if (isDark) Color.White.copy(alpha = if (checked) 0.34f else 0.30f)
+                else Color.White.copy(alpha = if (checked) 0.72f else 0.85f)
+              )
             }
           )
           .border(
             width = 0.9.dp,
             brush = Brush.verticalGradient(
               listOf(
-                Color.White.copy(alpha = 0.92f),
-                Color.White.copy(alpha = 0.22f),
-                Color.White.copy(alpha = 0.55f)
+                Color.White.copy(alpha = 0.95f),
+                if (isDark) Color.White.copy(alpha = 0.22f) else colors.outline.copy(alpha = 0.65f),
+                if (isDark) Color.White.copy(alpha = 0.55f) else colors.outline.copy(alpha = 0.45f)
               )
             ),
             shape = CircleShape

@@ -93,12 +93,12 @@ import com.example.ui.theme.CyberBlue
 import com.example.ui.theme.CyberCard
 import com.example.ui.theme.CyberCyan
 import com.example.ui.theme.CyberPurple
-import com.example.ui.theme.CyberTextPrimary
-import com.example.ui.theme.CyberTextSecondary
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.SpaceGrotesk
-import com.example.ui.theme.StatusSafe
-import com.example.ui.theme.StatusSuspicious
+import com.example.ui.theme.adaptiveCyan
+import com.example.ui.theme.adaptivePurple
+import com.example.ui.theme.adaptiveSafeColor
+import com.example.ui.theme.adaptiveWarnColor
 import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
@@ -157,6 +157,11 @@ fun OnboardingScreen(
     )
   }
 
+  val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
+  val cyanAccent = adaptiveCyan(isDark)
+  val safeAccent = adaptiveSafeColor(isDark)
+
   val pagerState = rememberPagerState(pageCount = { pages.size })
   val coroutineScope = rememberCoroutineScope()
   var termsAccepted by remember { mutableStateOf(false) }
@@ -201,7 +206,7 @@ fun OnboardingScreen(
             fontWeight = FontWeight.Bold,
             fontSize = 15.sp,
             letterSpacing = 2.2.sp,
-            color = CyberCyan
+            color = cyanAccent
           )
 
           if (pagerState.currentPage < pages.lastIndex) {
@@ -209,8 +214,8 @@ fun OnboardingScreen(
               modifier = Modifier
                 .defaultMinSize(minHeight = 40.dp)
                 .clip(CircleShape)
-                .background(CyberCard.copy(alpha = 0.72f))
-                .border(1.dp, Color(0xFF284764), CircleShape)
+                .background(if (isDark) CyberCard.copy(alpha = 0.72f) else colors.surface)
+                .border(1.dp, if (isDark) Color(0xFF284764) else colors.outline, CircleShape)
                 .clickable {
                   coroutineScope.launch {
                     pagerState.animateScrollToPage(pages.lastIndex)
@@ -225,15 +230,15 @@ fun OnboardingScreen(
                 fontFamily = SpaceGrotesk,
                 fontWeight = FontWeight.Medium,
                 fontSize = 13.sp,
-                color = CyberTextPrimary
+                color = colors.onSurface
               )
             }
           } else {
             Box(
               modifier = Modifier
                 .clip(CircleShape)
-                .background(StatusSafe.copy(alpha = 0.14f))
-                .border(1.dp, StatusSafe.copy(alpha = 0.4f), CircleShape)
+                .background(safeAccent.copy(alpha = 0.14f))
+                .border(1.dp, safeAccent.copy(alpha = 0.4f), CircleShape)
                 .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
               Text(
@@ -241,7 +246,7 @@ fun OnboardingScreen(
                 fontFamily = JetBrainsMono,
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
-                color = StatusSafe
+                color = safeAccent
               )
             }
           }
@@ -255,6 +260,11 @@ fun OnboardingScreen(
             .weight(1f)
         ) { pageIndex ->
           val page = pages[pageIndex]
+          val resolvedAccent = when (page.accentColor) {
+            CyberCyan -> cyanAccent
+            CyberPurple -> adaptivePurple(isDark)
+            else -> page.accentColor
+          }
           Column(
             modifier = Modifier
               .fillMaxSize()
@@ -271,15 +281,15 @@ fun OnboardingScreen(
             ) {
               when (pageIndex) {
                 0 -> FuturisticCircuitShieldArtwork(
-                  activeAccent = page.accentColor,
+                  activeAccent = resolvedAccent,
                   modifier = Modifier.fillMaxSize()
                 )
                 1 -> MultiSourceRadarArtwork(
-                  activeAccent = page.accentColor,
+                  activeAccent = resolvedAccent,
                   modifier = Modifier.fillMaxSize()
                 )
                 else -> PrivacyShieldCoreArtwork(
-                  activeAccent = page.accentColor,
+                  activeAccent = resolvedAccent,
                   modifier = Modifier.fillMaxSize()
                 )
               }
@@ -289,8 +299,8 @@ fun OnboardingScreen(
               Box(
                 modifier = Modifier
                   .clip(RoundedCornerShape(8.dp))
-                  .background(page.accentColor.copy(alpha = 0.14f))
-                  .border(1.dp, page.accentColor.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                  .background(resolvedAccent.copy(alpha = 0.14f))
+                  .border(1.dp, resolvedAccent.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
                   .padding(horizontal = 10.dp, vertical = 4.dp)
               ) {
                 Text(
@@ -298,7 +308,7 @@ fun OnboardingScreen(
                   fontFamily = JetBrainsMono,
                   fontWeight = FontWeight.Bold,
                   fontSize = 10.sp,
-                  color = page.accentColor
+                  color = resolvedAccent
                 )
               }
 
@@ -306,10 +316,10 @@ fun OnboardingScreen(
 
               Text(
                 text = buildAnnotatedString {
-                  withStyle(SpanStyle(color = CyberTextPrimary)) {
+                  withStyle(SpanStyle(color = colors.onBackground)) {
                     append(page.titlePrefix)
                   }
-                  withStyle(SpanStyle(color = page.accentColor)) {
+                  withStyle(SpanStyle(color = resolvedAccent)) {
                     append(page.titleAccent)
                   }
                 },
@@ -326,7 +336,7 @@ fun OnboardingScreen(
                 fontFamily = SpaceGrotesk,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
-                color = CyberTextSecondary
+                color = colors.onSurfaceVariant
               )
 
               Spacer(modifier = Modifier.height(14.dp))
@@ -339,15 +349,15 @@ fun OnboardingScreen(
                   Row(
                     modifier = Modifier
                       .clip(RoundedCornerShape(10.dp))
-                      .background(CyberCard.copy(alpha = 0.78f))
-                      .border(1.dp, page.accentColor.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
+                      .background(if (isDark) CyberCard.copy(alpha = 0.78f) else colors.surface)
+                      .border(1.dp, resolvedAccent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
                       .padding(horizontal = 10.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                   ) {
                     Icon(
                       imageVector = icon,
                       contentDescription = null,
-                      tint = page.accentColor,
+                      tint = resolvedAccent,
                       modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -356,7 +366,7 @@ fun OnboardingScreen(
                       fontFamily = SpaceGrotesk,
                       fontWeight = FontWeight.SemiBold,
                       fontSize = 11.sp,
-                      color = CyberTextPrimary
+                      color = colors.onSurface
                     )
                   }
                 }
@@ -397,12 +407,19 @@ fun OnboardingScreen(
                 targetValue = if (selected) 28.dp else 10.dp,
                 label = "dot_width"
               )
+              val dotColor = when {
+                selected && page.accentColor == CyberCyan -> cyanAccent
+                selected && page.accentColor == CyberPurple -> adaptivePurple(isDark)
+                selected -> page.accentColor
+                isDark -> Color(0xFF28425B)
+                else -> colors.outline
+              }
               Box(
                 modifier = Modifier
                   .width(width)
                   .height(6.dp)
                   .clip(CircleShape)
-                  .background(if (selected) page.accentColor else Color(0xFF28425B))
+                  .background(dotColor)
                   .clickable {
                     coroutineScope.launch {
                       pagerState.animateScrollToPage(index)
@@ -416,7 +433,7 @@ fun OnboardingScreen(
             text = "${pagerState.currentPage + 1} / ${pages.size}",
             fontFamily = JetBrainsMono,
             fontSize = 11.sp,
-            color = CyberTextSecondary
+            color = colors.onSurfaceVariant
           )
         }
 
@@ -443,7 +460,7 @@ fun OnboardingScreen(
               Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = "Previous page",
-                tint = CyberTextPrimary,
+                tint = colors.onSurface,
                 modifier = Modifier.size(18.dp)
               )
             }
@@ -494,17 +511,24 @@ private fun TermsAcceptanceCard(
   onCheckedChange: (Boolean) -> Unit,
   onReadTermsClick: () -> Unit
 ) {
+  val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
+  val cyanAccent = adaptiveCyan(isDark)
+  val safeAccent = adaptiveSafeColor(isDark)
+  val warnAccent = adaptiveWarnColor(isDark)
+
   val borderColor = when {
-    showError && !checked -> StatusSuspicious
-    checked -> StatusSafe.copy(alpha = 0.6f)
-    else -> Color(0xFF284764)
+    showError && !checked -> warnAccent
+    checked -> safeAccent.copy(alpha = 0.6f)
+    isDark -> Color(0xFF284764)
+    else -> colors.outline
   }
 
   Column(
     modifier = Modifier
       .fillMaxWidth()
       .clip(RoundedCornerShape(16.dp))
-      .background(CyberCard.copy(alpha = 0.85f))
+      .background(if (isDark) CyberCard.copy(alpha = 0.85f) else colors.surface)
       .border(1.dp, borderColor, RoundedCornerShape(16.dp))
       .padding(horizontal = 12.dp, vertical = 10.dp)
   ) {
@@ -522,9 +546,9 @@ private fun TermsAcceptanceCard(
         checked = checked,
         onCheckedChange = onCheckedChange,
         colors = CheckboxDefaults.colors(
-          checkedColor = CyberCyan,
-          uncheckedColor = if (showError) StatusSuspicious else CyberTextSecondary,
-          checkmarkColor = Color(0xFF041322)
+          checkedColor = cyanAccent,
+          uncheckedColor = if (showError) warnAccent else colors.onSurfaceVariant,
+          checkmarkColor = if (isDark) Color(0xFF041322) else Color.White
         ),
         modifier = Modifier.testTag("onboarding_terms_checkbox")
       )
@@ -535,14 +559,14 @@ private fun TermsAcceptanceCard(
           fontFamily = SpaceGrotesk,
           fontWeight = FontWeight.SemiBold,
           fontSize = 13.sp,
-          color = CyberTextPrimary,
+          color = colors.onSurface,
           lineHeight = 17.sp
         )
         Text(
           text = "Zero-PII link redaction • You control optional background & banking shields",
           fontFamily = SpaceGrotesk,
           fontSize = 11.sp,
-          color = CyberTextSecondary,
+          color = colors.onSurfaceVariant,
           lineHeight = 15.sp
         )
       }
@@ -560,7 +584,7 @@ private fun TermsAcceptanceCard(
         fontFamily = SpaceGrotesk,
         fontWeight = FontWeight.Bold,
         fontSize = 12.sp,
-        color = CyberCyan,
+        color = cyanAccent,
         textDecoration = TextDecoration.Underline,
         modifier = Modifier
           .clip(RoundedCornerShape(6.dp))
@@ -576,7 +600,7 @@ private fun TermsAcceptanceCard(
         fontFamily = SpaceGrotesk,
         fontWeight = FontWeight.SemiBold,
         fontSize = 11.sp,
-        color = StatusSuspicious,
+        color = warnAccent,
         modifier = Modifier.padding(start = 12.dp, top = 4.dp)
       )
     }
@@ -589,6 +613,9 @@ private fun TermsAndPrivacyDialog(
   onAccept: () -> Unit
 ) {
   val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
+  val cyanAccent = adaptiveCyan(isDark)
+
   AlertDialog(
     onDismissRequest = onDismiss,
     title = {
@@ -612,7 +639,7 @@ private fun TermsAndPrivacyDialog(
           fontFamily = SpaceGrotesk,
           fontWeight = FontWeight.Bold,
           fontSize = 13.sp,
-          color = CyberCyan
+          color = cyanAccent
         )
         Text(
           text = "ScamShield 360 grants you a personal, non-exclusive, revocable license to analyze suspicious messages and links for safety. Do not reverse-engineer, abuse community review feeds, or automate bulk queries.",
@@ -626,7 +653,7 @@ private fun TermsAndPrivacyDialog(
           fontFamily = SpaceGrotesk,
           fontWeight = FontWeight.Bold,
           fontSize = 13.sp,
-          color = CyberCyan
+          color = cyanAccent
         )
         Text(
           text = "ScamShield 360 strips personal query parameters, phone numbers, and tokens on-device when Privacy Mode is enabled before checking external threat intelligence feeds (VirusTotal, URLhaus, PhishTank, and Gemini AI).",
@@ -640,7 +667,7 @@ private fun TermsAndPrivacyDialog(
           fontFamily = SpaceGrotesk,
           fontWeight = FontWeight.Bold,
           fontSize = 13.sp,
-          color = CyberCyan
+          color = cyanAccent
         )
         Text(
           text = "Proactive Screen Auto-Guard only inspects visible URLs when explicitly enabled by you in Android Accessibility Settings and automatically pauses inside banking and UPI apps.",
@@ -654,7 +681,7 @@ private fun TermsAndPrivacyDialog(
           fontFamily = SpaceGrotesk,
           fontWeight = FontWeight.Bold,
           fontSize = 13.sp,
-          color = CyberCyan
+          color = cyanAccent
         )
         Text(
           text = "Website reviews you publish while signed in with Google are stored in Firebase Firestore to help warn other users about phishing domains. ScamShield provides automated risk indicators as decision support and does not guarantee absolute immunity.",
@@ -667,7 +694,7 @@ private fun TermsAndPrivacyDialog(
     },
     confirmButton = {
       TextButton(onClick = onAccept) {
-        Text("Accept & Close", fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, color = CyberCyan)
+        Text("Accept & Close", fontFamily = SpaceGrotesk, fontWeight = FontWeight.Bold, color = cyanAccent)
       }
     },
     dismissButton = {
@@ -765,6 +792,10 @@ private fun PrivacyShieldCoreArtwork(
   activeAccent: Color,
   modifier: Modifier = Modifier
 ) {
+  val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
+  val cyanAccent = adaptiveCyan(isDark)
+
   Box(modifier = modifier, contentAlignment = Alignment.Center) {
     CyberGlassCard(
       cornerRadius = 24.dp,
@@ -782,14 +813,14 @@ private fun PrivacyShieldCoreArtwork(
           modifier = Modifier
             .size(56.dp)
             .clip(CircleShape)
-            .background(activeAccent.copy(alpha = 0.18f))
+            .background(activeAccent.copy(alpha = 0.16f))
             .border(1.5.dp, activeAccent.copy(alpha = 0.6f), CircleShape),
           contentAlignment = Alignment.Center
         ) {
           Icon(
             imageVector = Icons.Default.Lock,
             contentDescription = null,
-            tint = CyberCyan,
+            tint = cyanAccent,
             modifier = Modifier.size(28.dp)
           )
         }
@@ -798,13 +829,13 @@ private fun PrivacyShieldCoreArtwork(
           fontFamily = JetBrainsMono,
           fontWeight = FontWeight.Bold,
           fontSize = 11.sp,
-          color = CyberCyan
+          color = cyanAccent
         )
         Text(
           text = "Sensitive tokens redacted on-device.\nBanking & UPI screens stay strictly private.",
           fontFamily = SpaceGrotesk,
           fontSize = 12.sp,
-          color = CyberTextSecondary,
+          color = colors.onSurfaceVariant,
           lineHeight = 16.sp
         )
       }

@@ -47,6 +47,10 @@ import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSafe
 import com.example.ui.theme.StatusSuspicious
+import com.example.ui.theme.adaptiveCyan
+import com.example.ui.theme.adaptiveDangerColor
+import com.example.ui.theme.adaptiveSafeColor
+import com.example.ui.theme.adaptiveWarnColor
 
 @Composable
 fun InfrastructureGraphView(
@@ -55,6 +59,7 @@ fun InfrastructureGraphView(
   modifier: Modifier = Modifier
 ) {
   val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
 
   Column(
     modifier = modifier
@@ -75,7 +80,7 @@ fun InfrastructureGraphView(
         Icon(
           imageVector = Icons.Default.Lan,
           contentDescription = null,
-          tint = if (isDevMode) DevModeCyan else AccentBlue,
+          tint = if (isDevMode) adaptiveCyan(isDark) else AccentBlue,
           modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.width(8.dp))
@@ -117,6 +122,7 @@ fun InfrastructureGraphView(
 @Composable
 private fun SimplePathSummary(nodes: List<InfrastructureNode>) {
   val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
   Column(
     modifier = Modifier
       .fillMaxWidth()
@@ -133,9 +139,9 @@ private fun SimplePathSummary(nodes: List<InfrastructureNode>) {
         verticalAlignment = Alignment.CenterVertically
       ) {
         val badgeColor = when (node.riskLevel) {
-          ThreatLevel.DANGER -> StatusDanger
-          ThreatLevel.SUSPICIOUS -> StatusSuspicious
-          ThreatLevel.SAFE -> StatusSafe
+          ThreatLevel.DANGER -> adaptiveDangerColor(isDark)
+          ThreatLevel.SUSPICIOUS -> adaptiveWarnColor(isDark)
+          ThreatLevel.SAFE -> adaptiveSafeColor(isDark)
         }
 
         Box(
@@ -183,11 +189,12 @@ private fun DevThreatNodeItem(
   isLast: Boolean
 ) {
   val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
   val icon = getNodeIcon(node.type)
   val nodeColor = when (node.riskLevel) {
-    ThreatLevel.DANGER -> StatusDanger
-    ThreatLevel.SUSPICIOUS -> StatusSuspicious
-    ThreatLevel.SAFE -> StatusSafe
+    ThreatLevel.DANGER -> adaptiveDangerColor(isDark)
+    ThreatLevel.SUSPICIOUS -> adaptiveWarnColor(isDark)
+    ThreatLevel.SAFE -> adaptiveSafeColor(isDark)
   }
 
   Column(modifier = Modifier.fillMaxWidth()) {
@@ -291,7 +298,7 @@ private fun DevThreatNodeItem(
                 text = "GEO: [${node.countryOrRegion}]",
                 fontFamily = JetBrainsMono,
                 fontSize = 9.sp,
-                color = DevModeCyan
+                color = adaptiveCyan(isDark)
               )
             }
           }

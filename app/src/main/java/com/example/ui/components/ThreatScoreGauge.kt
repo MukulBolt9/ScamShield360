@@ -45,6 +45,10 @@ import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSafe
 import com.example.ui.theme.StatusSuspicious
+import com.example.ui.theme.adaptiveCyan
+import com.example.ui.theme.adaptiveDangerColor
+import com.example.ui.theme.adaptiveSafeColor
+import com.example.ui.theme.adaptiveWarnColor
 
 @Composable
 fun ThreatScoreGauge(
@@ -66,9 +70,9 @@ fun ThreatScoreGauge(
   }
 
   val gaugeColor = when (threatLevel) {
-    ThreatLevel.DANGER -> StatusDanger
-    ThreatLevel.SUSPICIOUS -> StatusSuspicious
-    ThreatLevel.SAFE -> StatusSafe
+    ThreatLevel.DANGER -> adaptiveDangerColor(isDark)
+    ThreatLevel.SUSPICIOUS -> adaptiveWarnColor(isDark)
+    ThreatLevel.SAFE -> adaptiveSafeColor(isDark)
   }
 
   Column(
@@ -163,13 +167,13 @@ fun ThreatScoreGauge(
           fontFamily = JetBrainsMono,
           fontSize = 10.sp,
           fontWeight = FontWeight.Bold,
-          color = DevModeCyan
+          color = adaptiveCyan(isDark)
         )
         Text(
           text = "Dev Mode Active",
           fontFamily = JetBrainsMono,
           fontSize = 9.sp,
-          color = DevModeAmber
+          color = adaptiveWarnColor(isDark)
         )
       }
 
@@ -189,10 +193,11 @@ fun ThreatScoreGauge(
 @Composable
 private fun DevLayerRow(name: String, score: Int) {
   val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
   val barColor = when {
-    score >= 70 -> StatusDanger
-    score >= 35 -> StatusSuspicious
-    else -> StatusSafe
+    score >= 70 -> adaptiveDangerColor(isDark)
+    score >= 35 -> adaptiveWarnColor(isDark)
+    else -> adaptiveSafeColor(isDark)
   }
 
   Column(

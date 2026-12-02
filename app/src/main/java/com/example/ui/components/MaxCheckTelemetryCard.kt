@@ -47,6 +47,9 @@ import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.StatusDanger
 import com.example.ui.theme.StatusSafe
 import com.example.ui.theme.StatusSuspicious
+import com.example.ui.theme.adaptiveDangerColor
+import com.example.ui.theme.adaptiveSafeColor
+import com.example.ui.theme.adaptiveWarnColor
 
 @Composable
 fun MaxCheckTelemetryCard(
@@ -54,12 +57,16 @@ fun MaxCheckTelemetryCard(
   modifier: Modifier = Modifier
 ) {
   val colors = MaterialTheme.colorScheme
+  val isDark = colors.background.red < 0.5f
+  val dangerAccent = adaptiveDangerColor(isDark)
+  val warnAccent = adaptiveWarnColor(isDark)
+  val safeAccent = adaptiveSafeColor(isDark)
   var isExpanded by remember { mutableStateOf(true) }
 
   val headerColor = when {
-    telemetry.threatScoreBoost >= 40 || telemetry.formFieldsDetected.isNotEmpty() -> StatusDanger
-    telemetry.isUnreachableHost -> StatusSuspicious
-    else -> StatusSafe
+    telemetry.threatScoreBoost >= 40 || telemetry.formFieldsDetected.isNotEmpty() -> dangerAccent
+    telemetry.isUnreachableHost -> warnAccent
+    else -> safeAccent
   }
 
   Column(
@@ -175,7 +182,7 @@ fun MaxCheckTelemetryCard(
             Icon(
               imageVector = Icons.Default.BugReport,
               contentDescription = null,
-              tint = DevModeAmber,
+              tint = warnAccent,
               modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -191,7 +198,7 @@ fun MaxCheckTelemetryCard(
                 text = telemetry.syntheticCanaryInjected,
                 fontFamily = JetBrainsMono,
                 fontSize = 10.sp,
-                color = DevModeAmber
+                color = warnAccent
               )
             }
           }
@@ -210,7 +217,7 @@ fun MaxCheckTelemetryCard(
             Icon(
               imageVector = Icons.Default.Terminal,
               contentDescription = null,
-              tint = StatusDanger,
+              tint = dangerAccent,
               modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -226,7 +233,7 @@ fun MaxCheckTelemetryCard(
                 text = telemetry.exfiltrationEndpointCaptured,
                 fontFamily = JetBrainsMono,
                 fontSize = 10.sp,
-                color = StatusDanger
+                color = dangerAccent
               )
             }
           }

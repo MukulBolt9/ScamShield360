@@ -308,4 +308,84 @@ class ExampleRobolectricTest {
     composeTestRule.onNodeWithTag("dialog_google_signin_btn").assertExists()
     composeTestRule.onNodeWithTag("submit_review_dialog_btn").assertExists()
   }
+
+  @Test
+  fun `light mode renders onboarding and main tabs cleanly without errors`() {
+    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    app.getSharedPreferences("scamshield_user_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+    val vm = com.example.ui.ScamShieldViewModel(app)
+    vm.toggleTheme()
+    assertEquals(false, vm.isDarkTheme.value)
+
+    composeTestRule.setContent {
+      MyApplicationTheme(darkTheme = false) {
+        com.example.ui.ScamShieldApp(viewModel = vm)
+      }
+    }
+
+    composeTestRule.onNodeWithTag("onboarding_screen").assertExists()
+    composeTestRule.onNodeWithTag("onboarding_skip_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("onboarding_screen")
+      .performScrollToNode(hasTestTag("onboarding_terms_checkbox"))
+    composeTestRule.onNodeWithTag("onboarding_terms_checkbox").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("onboarding_get_started_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("home_dashboard_screen").assertExists()
+
+    vm.openProtectionVault()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("protection_hub_screen").assertExists()
+
+    vm.selectTab(4)
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("settings_screen").assertExists()
+  }
+
+  @Test
+  fun `sbi123 reviews are permanently purged from local database while legitimate sbi reviews remain`() = kotlinx.coroutines.test.runTest {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val db = androidx.room.Room.inMemoryDatabaseBuilder(
+      context,
+      com.example.data.local.AppDatabase::class.java
+    ).allowMainThreadQueries().build()
+    try {
+      val dao = db.websiteReviewDao()
+      dao.insertAll(
+        listOf(
+          com.example.data.local.WebsiteReviewEntity(
+            id = "bad_sbi123_1",
+            domain = "sbi123.com",
+            url = "https://sbi123.com",
+            rating = 5,
+            verdict = "SAFE",
+            reviewText = "Test review",
+            authorName = "Tester",
+            userId = "uid_1",
+            helpfulCount = 0,
+            timestamp = 1000L
+          ),
+          com.example.data.local.WebsiteReviewEntity(
+            id = "seed_sbi",
+            domain = "sbi.co.in",
+            url = "https://sbi.co.in",
+            rating = 5,
+            verdict = "SAFE",
+            reviewText = "Official State Bank of India portal.",
+            authorName = "BankingWatch India",
+            userId = "system_verified",
+            helpfulCount = 0,
+            timestamp = 2000L
+          )
+        )
+      )
+      dao.deleteSbi123Reviews()
+      val remaining = dao.getAllReviewsDirect()
+      assertEquals(1, remaining.size)
+      assertEquals("seed_sbi", remaining.first().id)
+    } finally {
+      db.close()
+    }
+  }
 }

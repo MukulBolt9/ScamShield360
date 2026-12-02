@@ -79,6 +79,9 @@ import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.StatusSafe
 import com.example.ui.theme.StatusSuspicious
+import com.example.ui.theme.adaptiveCyan
+import com.example.ui.theme.adaptiveSafeColor
+import com.example.ui.theme.adaptiveWarnColor
 
 private const val PRIVACY_POLICY_URL = "https://sites.google.com/view/privacypolicyforscamshield360/home"
 private const val CONTACT_EMAIL = "mukulbolt9@gmail.com"
@@ -106,6 +109,10 @@ fun SettingsScreen(
   val isDark = colors.background.red < 0.5f
   val activity = remember(context) { context.findFragmentActivity() }
 
+  val cyanAccent = adaptiveCyan(isDark)
+  val safeAccent = adaptiveSafeColor(isDark)
+  val warnAccent = adaptiveWarnColor(isDark)
+
   var showPrivacyPolicyDialog by remember { mutableStateOf(false) }
 
   if (showPrivacyPolicyDialog) {
@@ -117,7 +124,7 @@ fun SettingsScreen(
           Icon(
             imageVector = Icons.Default.Security,
             contentDescription = null,
-            tint = CyberCyan,
+            tint = cyanAccent,
             modifier = Modifier.size(20.dp)
           )
           Spacer(modifier = Modifier.width(8.dp))
@@ -174,7 +181,7 @@ fun SettingsScreen(
             text = "5. Contact Information\nFor privacy inquiries or questions, contact: $CONTACT_EMAIL",
             fontFamily = SpaceGrotesk,
             fontSize = 12.sp,
-            color = CyberCyan,
+            color = cyanAccent,
             fontWeight = FontWeight.Bold,
             lineHeight = 17.sp
           )
@@ -246,7 +253,7 @@ fun SettingsScreen(
             Icon(
               imageVector = if (isDarkTheme) Icons.Default.DarkMode else Icons.Default.LightMode,
               contentDescription = null,
-              tint = CyberCyan,
+              tint = cyanAccent,
               modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(12.dp))
@@ -287,7 +294,7 @@ fun SettingsScreen(
             Icon(
               imageVector = Icons.Default.Fingerprint,
               contentDescription = null,
-              tint = if (isBiometricLockEnabled) StatusSafe else CyberCyan,
+              tint = if (isBiometricLockEnabled) safeAccent else cyanAccent,
               modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(12.dp))
@@ -396,7 +403,7 @@ fun SettingsScreen(
             Icon(
               imageVector = Icons.Default.Build,
               contentDescription = null,
-              tint = if (isDevMode) DevModeAmber else colors.onSurfaceVariant,
+              tint = if (isDevMode) warnAccent else colors.onSurfaceVariant,
               modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(12.dp))
@@ -431,7 +438,7 @@ fun SettingsScreen(
       CyberGlassCard(cornerRadius = 22.dp, contentPadding = 0.dp) {
         SettingsActionRow(
           icon = Icons.Default.NotificationsActive,
-          iconTint = if (hasNotificationPermission) StatusSafe else StatusSuspicious,
+          iconTint = if (hasNotificationPermission) safeAccent else warnAccent,
           title = "Live Notification Permission",
           subtitle = if (hasNotificationPermission) "Granted • Live alerts enabled" else "Tap to allow live protection notifications",
           onClick = {
@@ -441,7 +448,7 @@ fun SettingsScreen(
         SettingsDivider()
         SettingsActionRow(
           icon = Icons.Default.ScreenSearchDesktop,
-          iconTint = if (isAccessibilityEnabled) StatusSafe else StatusSuspicious,
+          iconTint = if (isAccessibilityEnabled) safeAccent else warnAccent,
           title = "Accessibility Screen Reader",
           subtitle = if (isAccessibilityEnabled) "Active • Scanning visible URLs safely" else "Disabled • Tap to open Android Accessibility Settings",
           onClick = {
@@ -454,7 +461,7 @@ fun SettingsScreen(
         SettingsDivider()
         SettingsActionRow(
           icon = Icons.Default.AutoAwesome,
-          iconTint = CyberCyan,
+          iconTint = cyanAccent,
           title = "Launch Screen Scan Overlay",
           subtitle = "Open floating link scanner over your current screen",
           onClick = onLaunchOverlay
@@ -467,7 +474,7 @@ fun SettingsScreen(
       CyberGlassCard(cornerRadius = 22.dp, contentPadding = 0.dp) {
         SettingsActionRow(
           icon = Icons.Default.Description,
-          iconTint = CyberCyan,
+          iconTint = cyanAccent,
           title = "Official Privacy Policy",
           subtitle = "Read Zero-PII & Banking Privacy Guard policy",
           onClick = { showPrivacyPolicyDialog = true },
@@ -486,7 +493,7 @@ fun SettingsScreen(
         SettingsDivider()
         SettingsActionRow(
           icon = Icons.Default.Email,
-          iconTint = StatusSafe,
+          iconTint = safeAccent,
           title = "Privacy & Support Contact",
           subtitle = CONTACT_EMAIL,
           onClick = {
@@ -556,7 +563,7 @@ fun SettingsScreen(
             Icon(
               imageVector = Icons.Default.PlayArrow,
               contentDescription = null,
-              tint = CyberCyan,
+              tint = cyanAccent,
               modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
