@@ -67,7 +67,7 @@ fun LiquidToggle(
 
   val density = LocalDensity.current
   val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
-  val dragWidth = with(density) { 20f.dp.toPx() }
+  val dragWidth = with(density) { 18f.dp.toPx() }
   val animationScope = rememberCoroutineScope()
   val latestSelected by rememberUpdatedState(selected)
   val latestOnSelect by rememberUpdatedState(onSelect)
@@ -80,7 +80,7 @@ fun LiquidToggle(
       valueRange = 0f..1f,
       visibilityThreshold = 0.001f,
       initialScale = 1f,
-      pressedScale = 1.5f,
+      pressedScale = 1.24f,
       onDragStarted = {},
       onDragStopped = {
         if (didDrag) {
@@ -136,7 +136,7 @@ fun LiquidToggle(
 
   Box(
     modifier
-      .defaultMinSize(minWidth = 64f.dp, minHeight = 48f.dp)
+      .defaultMinSize(minWidth = 54f.dp, minHeight = 48f.dp)
       .semantics(mergeDescendants = true) {
         role = Role.Switch
         toggleableState = ToggleableState(latestSelected())
@@ -164,14 +164,14 @@ fun LiquidToggle(
             latestOnSelect(next)
           }
         }
-        .size(64f.dp, 28f.dp)
+        .size(54f.dp, 32f.dp)
     )
 
     Box(
       Modifier
         .graphicsLayer {
           val progress = dampedDragAnimation.value
-          val padding = 2f.dp.toPx()
+          val padding = 3f.dp.toPx()
           translationX =
             if (isLtr) lerp(padding, padding + dragWidth, progress)
             else lerp(-padding, -(padding + dragWidth), progress)
@@ -224,15 +224,15 @@ fun LiquidToggle(
             scaleX = dampedDragAnimation.scaleX
             scaleY = dampedDragAnimation.scaleY
             val velocity = dampedDragAnimation.velocity / 50f
-            scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
-            scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
+            scaleX /= 1f - (velocity * 0.4f).fastCoerceIn(-0.12f, 0.12f)
+            scaleY *= 1f - (velocity * 0.2f).fastCoerceIn(-0.12f, 0.12f)
           },
           onDrawSurface = {
             val progress = dampedDragAnimation.pressProgress
             drawRect(Color.White.copy(alpha = 1f - progress))
           }
         )
-        .size(40f.dp, 24f.dp)
+        .size(30f.dp, 26f.dp)
     )
   }
 }

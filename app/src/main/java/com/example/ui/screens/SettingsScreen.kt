@@ -273,6 +273,7 @@ fun SettingsScreen(
               )
             }
           }
+          Spacer(modifier = Modifier.width(12.dp))
           LiquidGlassSwitch(
             checked = isDarkTheme,
             onCheckedChange = { onToggleTheme() },
@@ -318,6 +319,7 @@ fun SettingsScreen(
               )
             }
           }
+          Spacer(modifier = Modifier.width(12.dp))
           LiquidGlassSwitch(
             checked = isBiometricLockEnabled,
             onCheckedChange = { targetEnabled ->
@@ -423,6 +425,7 @@ fun SettingsScreen(
               )
             }
           }
+          Spacer(modifier = Modifier.width(12.dp))
           LiquidGlassSwitch(
             checked = isDevMode,
             onCheckedChange = { onToggleDevMode() },
