@@ -197,7 +197,7 @@ ${wrapUntrustedPageContent(untrustedPayload)}
 """.trimIndent()
 
     return try {
-      val response = withTimeout(8_000L) {
+      val response = withTimeout(45_000L) {
         model.generateContent(agentPrompt)
       }
       val rawText = response.text
@@ -212,8 +212,8 @@ ${wrapUntrustedPageContent(untrustedPayload)}
         }
       }
     } catch (e: TimeoutCancellationException) {
-      Log.w(TAG, "Gemini AI verdict timed out after 8s", e)
-      GeminiAgentResult.Error("AI analysis timed out after 8 seconds.")
+      Log.w(TAG, "Gemini AI verdict timed out after 45s", e)
+      GeminiAgentResult.Error("AI analysis timed out after 45 seconds.")
     } catch (e: CancellationException) {
       throw e
     } catch (e: Exception) {

@@ -33,10 +33,12 @@ object VirusTotalThreatProvider {
     .build()
 
   suspend fun fetchThreatReport(url: String, host: String): VirusTotalReport = withContext(Dispatchers.IO) {
-    val cleanHost = host.ifBlank { TyposquattingDetector.refangUrl(url).substringAfter("://").substringBefore('/') }.lowercase()
+    val cleanHost = host.ifBlank {
+      TyposquattingDetector.refangUrl(url).substringAfter("://").substringBefore('/').substringBefore(':')
+    }.lowercase()
 
-    // 1. Check if domain is a verified legitimate top domain (e.g. yahoo.com, google.com, ncert.nic.in)
-    if (TyposquattingDetector.isTopLegitimateDomain(cleanHost)) {
+    // 1. Check if domain is a verified legitimate top domain
+    if (cleanHost.isNotBlank() && TyposquattingDetector.isTopLegitimateDomain(cleanHost)) {
       return@withContext VirusTotalReport(
         isLiveApiExecuted = true,
         isFlagged = false,
@@ -55,59 +57,33 @@ object VirusTotalThreatProvider {
 
     if (!apiKey.isNullOrBlank()) {
       try {
-        // Query domain or URL endpoint using VirusTotal API v3
         val urlId = encodeUrlId(url)
-        val request = Request.Builder()
-          .url("$BASE_URL/urls/$urlId")
-          .header("x-apikey", apiKey)
-          .header("Accept", "application/json")
-          .get()
-          .build()
+        val urlReport = queryEndpoint(
+          endpoint = "$BASE_URL/urls/$urlId",
+          apiKey = apiKey,
+          guiReference = "https://www.virustotal.com/gui/url/$urlId"
+        )
+        if (urlReport != null) {
+          return@withContext urlReport
+        }
 
-        httpClient.newCall(request).execute().use { response ->
-          if (response.isSuccessful) {
-            val jsonStr = response.body?.string()
-            if (!jsonStr.isNullOrBlank()) {
-            val json = JSONObject(jsonStr)
-            val dataObj = json.optJSONObject("data")
-            val attrObj = dataObj?.optJSONObject("attributes")
-            val statsObj = attrObj?.optJSONObject("last_analysis_stats")
-
-            if (statsObj != null) {
-              val malicious = statsObj.optInt("malicious", 0)
-              val suspicious = statsObj.optInt("suspicious", 0)
-              val harmless = statsObj.optInt("harmless", 0)
-              val total = malicious + suspicious + harmless + statsObj.optInt("undetected", 0)
-              val totalEngines = if (total > 0) total else 72
-              val isFlagged = malicious > 0 || suspicious > 1
-
-              val summary = when {
-                malicious > 0 -> "$malicious/$totalEngines security vendors flagged this URL as malicious"
-                suspicious > 0 -> "$suspicious/$totalEngines security vendors flagged suspicious activity"
-                else -> "0/$totalEngines security vendors flagged (Clean / Verified)"
-              }
-
-              return@withContext VirusTotalReport(
-                isLiveApiExecuted = true,
-                isFlagged = isFlagged,
-                maliciousCount = malicious,
-                suspiciousCount = suspicious,
-                harmlessCount = harmless,
-                totalEngines = totalEngines,
-                summaryText = summary,
-                referenceUrl = "https://www.virustotal.com/gui/url/$urlId",
-                isFallbackUsed = false
-              )
-            }
+        // Fallback to /domains/{host} if specific URL hash has not been analyzed yet (HTTP 404)
+        if (cleanHost.isNotBlank()) {
+          val domainReport = queryEndpoint(
+            endpoint = "$BASE_URL/domains/$cleanHost",
+            apiKey = apiKey,
+            guiReference = "https://www.virustotal.com/gui/domain/$cleanHost"
+          )
+          if (domainReport != null) {
+            return@withContext domainReport
           }
         }
-      }
       } catch (e: Exception) {
         Log.w(TAG, "VirusTotal Live API request skipped or unreachable: ${e.message}")
       }
     }
 
-    // 3. Fallback Heuristic Intelligence (when API key is omitted or offline)
+    // 3. Fallback Heuristic Intelligence (when API key is omitted or host not in VT yet)
     val domainAnalysis = TyposquattingDetector.analyzeDomain(url)
     val fallbackFlagged = domainAnalysis.targetBrandImpersonated != null || domainAnalysis.riskScore >= 45
     val estimatedMalicious = when {
@@ -119,9 +95,11 @@ object VirusTotalThreatProvider {
     val estimatedTotal = 72
 
     val fallbackSummary = if (fallbackFlagged) {
-      "$estimatedMalicious/$estimatedTotal security engines flagged (Fallback Threat Intelligence)"
+      "$estimatedMalicious/$estimatedTotal security signals flagged (Heuristic Threat Intelligence)"
+    } else if (apiKey.isNullOrBlank()) {
+      "0/$estimatedTotal engines flagged (Heuristic Mode • Add VIRUSTOTAL_API_KEY in Secrets for live VT v3)"
     } else {
-      "0/$estimatedTotal engines flagged (Clean / Heuristic Verified)"
+      "0/$estimatedTotal engines flagged (Unindexed in VirusTotal)"
     }
 
     VirusTotalReport(
@@ -137,15 +115,92 @@ object VirusTotalThreatProvider {
     )
   }
 
+  private fun queryEndpoint(
+    endpoint: String,
+    apiKey: String,
+    guiReference: String
+  ): VirusTotalReport? {
+    val request = Request.Builder()
+      .url(endpoint)
+      .header("x-apikey", apiKey)
+      .header("User-Agent", "ScamShield-360-Android/${BuildConfig.VERSION_NAME}")
+      .header("Accept", "application/json")
+      .get()
+      .build()
+
+    httpClient.newCall(request).execute().use { response ->
+      if (response.code == 401 || response.code == 403 || response.code == 429) {
+        Log.w(TAG, "VirusTotal API HTTP ${response.code} for $endpoint")
+        return null
+      }
+      if (!response.isSuccessful) {
+        return null
+      }
+      val jsonStr = response.body?.string() ?: return null
+      val json = JSONObject(jsonStr)
+      val statsObj = json.optJSONObject("data")
+        ?.optJSONObject("attributes")
+        ?.optJSONObject("last_analysis_stats") ?: return null
+
+      val malicious = statsObj.optInt("malicious", 0)
+      val suspicious = statsObj.optInt("suspicious", 0)
+      val harmless = statsObj.optInt("harmless", 0)
+      val total = malicious + suspicious + harmless + statsObj.optInt("undetected", 0)
+      val totalEngines = if (total > 0) total else 72
+      val isFlagged = malicious > 0 || suspicious > 1
+
+      val summary = when {
+        malicious > 0 -> "$malicious/$totalEngines security vendors flagged this target as malicious"
+        suspicious > 0 -> "$suspicious/$totalEngines security vendors flagged suspicious activity"
+        else -> "0/$totalEngines security vendors flagged (Clean / Verified Live)"
+      }
+
+      return VirusTotalReport(
+        isLiveApiExecuted = true,
+        isFlagged = isFlagged,
+        maliciousCount = malicious,
+        suspiciousCount = suspicious,
+        harmlessCount = harmless,
+        totalEngines = totalEngines,
+        summaryText = summary,
+        referenceUrl = guiReference,
+        isFallbackUsed = false
+      )
+    }
+  }
+
+  fun hasConfiguredApiKey(): Boolean = !getApiKey().isNullOrBlank()
+
+  fun checkHealthSync(): Pair<Boolean, String> {
+    val apiKey = getApiKey() ?: return false to "Optional VIRUSTOTAL_API_KEY not configured in Secrets"
+    return try {
+      val request = Request.Builder()
+        .url("$BASE_URL/domains/google.com")
+        .header("x-apikey", apiKey)
+        .header("Accept", "application/json")
+        .get()
+        .build()
+      httpClient.newCall(request).execute().use { response ->
+        if (response.isSuccessful) {
+          true to "Live VirusTotal API v3 responded HTTP ${response.code}"
+        } else {
+          false to "VirusTotal API returned HTTP ${response.code}"
+        }
+      }
+    } catch (e: Exception) {
+      false to "Unreachable: ${e.message ?: "Network error"}"
+    }
+  }
+
   private fun getApiKey(): String? {
-    // Priority: BuildConfig -> System Property -> Environment Variable
     return try {
       val bcKey = BuildConfig::class.java.getField("VIRUSTOTAL_API_KEY").get(null) as? String
-      if (!bcKey.isNullOrBlank()) return bcKey
+      if (!bcKey.isNullOrBlank()) return bcKey.trim()
       null
-    } catch (e: Exception) {
-      System.getProperty("VIRUSTOTAL_API_KEY") ?: System.getenv("VIRUSTOTAL_API_KEY")
-    }
+    } catch (_: Exception) {
+      null
+    } ?: System.getProperty("VIRUSTOTAL_API_KEY")?.takeIf { it.isNotBlank() }
+      ?: System.getenv("VIRUSTOTAL_API_KEY")?.takeIf { it.isNotBlank() }
   }
 
   private fun encodeUrlId(url: String): String {

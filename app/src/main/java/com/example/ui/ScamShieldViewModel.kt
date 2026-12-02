@@ -6,7 +6,9 @@ import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.AssistantOverlayActivity
+import com.example.data.analyzer.ApiEndpointHealth
 import com.example.data.analyzer.DomainAnalysis
+import com.example.data.analyzer.ThreatDatabaseConnector
 import com.example.data.analyzer.TyposquattingDetector
 import com.example.data.local.AppDatabase
 import com.example.data.model.DomainTrustSummary
@@ -182,6 +184,12 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
 
   private val _activeDomainSummary = MutableStateFlow<DomainTrustSummary?>(null)
   val activeDomainSummary: StateFlow<DomainTrustSummary?> = _activeDomainSummary.asStateFlow()
+
+  private val _apiHealthReport = MutableStateFlow<List<ApiEndpointHealth>>(emptyList())
+  val apiHealthReport: StateFlow<List<ApiEndpointHealth>> = _apiHealthReport.asStateFlow()
+
+  private val _isCheckingApisHealth = MutableStateFlow(false)
+  val isCheckingApisHealth: StateFlow<Boolean> = _isCheckingApisHealth.asStateFlow()
 
   private fun safeCurrentUser(): FirebaseUser? {
     return try {
@@ -608,6 +616,18 @@ class ScamShieldViewModel(application: Application) : AndroidViewModel(applicati
         onSuccess()
       } else {
         onError(res.exceptionOrNull()?.message ?: "Failed to delete review")
+      }
+    }
+  }
+
+  fun checkAllApisHealth() {
+    if (_isCheckingApisHealth.value) return
+    viewModelScope.launch {
+      _isCheckingApisHealth.value = true
+      try {
+        _apiHealthReport.value = ThreatDatabaseConnector.checkAllApisHealth(getApplication())
+      } finally {
+        _isCheckingApisHealth.value = false
       }
     }
   }

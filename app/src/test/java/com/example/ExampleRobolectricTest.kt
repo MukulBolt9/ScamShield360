@@ -405,4 +405,77 @@ class ExampleRobolectricTest {
       db.close()
     }
   }
+
+  @Test
+  fun `app release metadata matches v2 beta configuration`() {
+    assertEquals(2, BuildConfig.VERSION_CODE)
+    assertEquals("2.0-beta", BuildConfig.VERSION_NAME)
+  }
+
+  @Test
+  fun `realtime quickApiCheck catches brand spoofing, apk sideloads, and verified banks accurately`() = kotlinx.coroutines.test.runTest {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+
+    val spoofed = com.example.data.analyzer.SafeAnalysisEngine.quickApiCheck(
+      url = "https://sbi-kyc-verify.xyz/portal",
+      context = context
+    )
+    assertEquals(ThreatLevel.DANGER, spoofed.threatLevel)
+    assertTrue("Expected high score >= 80, got ${spoofed.overallScore}", spoofed.overallScore >= 80)
+
+    val apkDropper = com.example.data.analyzer.SafeAnalysisEngine.quickApiCheck(
+      url = "https://unverified-files.xyz/secure-update.apk",
+      context = context
+    )
+    assertEquals(ThreatLevel.DANGER, apkDropper.threatLevel)
+    assertTrue(apkDropper.overallScore >= 80)
+
+    val legitBank = com.example.data.analyzer.SafeAnalysisEngine.quickApiCheck(
+      url = "https://sbi.bank.in",
+      context = context
+    )
+    assertEquals(ThreatLevel.SAFE, legitBank.threatLevel)
+    assertEquals(0, legitBank.overallScore)
+  }
+
+  @Test
+  fun `maxCheckSandboxEngine produces truthful telemetry without hardcoded c2 trap urls`() = kotlinx.coroutines.test.runTest {
+    val domainAnalysis = TyposquattingDetector.analyzeDomain("https://sbi-kyc-verify.xyz")
+    val telemetry = com.example.data.analyzer.MaxCheckSandboxEngine.executeActiveSandboxCheck(
+      url = "https://sbi-kyc-verify.xyz",
+      messageContext = "Update SBI KYC now",
+      domainAnalysis = domainAnalysis,
+      probeNotes = "NXDOMAIN",
+      detectedForms = true
+    )
+    assertTrue(telemetry.threatScoreBoost >= 60)
+    assertEquals(null, telemetry.exfiltrationEndpointCaptured)
+    assertEquals(null, telemetry.syntheticCanaryInjected)
+    assertTrue(telemetry.telemetryLog.none { it.contains("api.c2-threat-collector.site") })
+  }
+
+  @Test
+  fun `settings screen shows v2 beta badge and live api diagnostic button`() {
+    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    val prefs = app.getSharedPreferences("scamshield_user_prefs", Context.MODE_PRIVATE)
+    prefs.edit().putBoolean("has_completed_onboarding", true).commit()
+
+    val vm = com.example.ui.ScamShieldViewModel(app)
+    vm.selectTab(4)
+
+    composeTestRule.setContent {
+      MyApplicationTheme(darkTheme = true) {
+        com.example.ui.ScamShieldApp(viewModel = vm)
+      }
+    }
+
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("settings_screen").assertExists()
+    composeTestRule.onNodeWithTag("settings_screen")
+      .performScrollToNode(hasTestTag("run_api_health_check_button"))
+    composeTestRule.onNodeWithTag("run_api_health_check_button").assertExists()
+    composeTestRule.onNodeWithTag("settings_screen")
+      .performScrollToNode(hasTestTag("app_version_badge"))
+    composeTestRule.onNodeWithTag("app_version_badge").assertExists()
+  }
 }

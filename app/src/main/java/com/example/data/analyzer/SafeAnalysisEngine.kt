@@ -152,7 +152,7 @@ object SafeAnalysisEngine {
       } else {
         probeResult.redirectHops.joinToString(" -> ") { "${it.statusCode} ${it.toUrl}" }
       }
-      val feedSummary = "PhishTank=${threatDbResult.phishTank.summaryText}; URLhaus=${threatDbResult.urlhaus.summaryText}"
+      val feedSummary = "PhishingFeeds=${threatDbResult.phishTank.summaryText}; URLhaus=${threatDbResult.urlhaus.summaryText}; urlscan=${threatDbResult.urlscan.summaryText}"
 
       val aiResult = GeminiScamAgent.evaluateUrlWithAgent(
         userMessage = inputMessage,
@@ -269,16 +269,44 @@ object SafeAnalysisEngine {
     )
   }
 
+  private val REALTIME_SHORTENER_HOSTS = setOf(
+    "bit.ly", "tinyurl.com", "t.co", "is.gd", "cutt.ly", "rb.gy", "ow.ly", "t.ly", "shorturl.at", "v.gd"
+  )
+
+  private fun unshortenOneHopIfNeeded(url: String, host: String): String {
+    val cleanHost = host.lowercase().removePrefix("www.")
+    if (!REALTIME_SHORTENER_HOSTS.contains(cleanHost)) return url
+    return try {
+      val req = Request.Builder()
+        .url(url)
+        .header("User-Agent", "Mozilla/5.0 (Linux; Android 15) ScamShield360/${com.example.BuildConfig.VERSION_NAME}")
+        .head()
+        .build()
+      okHttpClient.newCall(req).execute().use { resp ->
+        val loc = resp.header("Location")
+        if (resp.code in 300..399 && !loc.isNullOrBlank()) {
+          resolveRedirectUrl(url, loc)
+        } else url
+      }
+    } catch (_: Exception) {
+      url
+    }
+  }
+
   suspend fun quickApiCheck(
     url: String,
     context: Context
   ): ThreatAnalysisResult = withContext(Dispatchers.IO) {
-    val cleanUrl = sanitizeUrlForPrivacy(TyposquattingDetector.refangUrl(url))
+    val initialCleanUrl = sanitizeUrlForPrivacy(TyposquattingDetector.refangUrl(url))
+    val initialHost = TyposquattingDetector.analyzeDomain(initialCleanUrl).domain
+    val expandedUrl = unshortenOneHopIfNeeded(initialCleanUrl, initialHost)
+    val wasUnshortened = expandedUrl != initialCleanUrl
+    val cleanUrl = sanitizeUrlForPrivacy(expandedUrl)
     val domainAnalysis = TyposquattingDetector.analyzeDomain(cleanUrl)
     val host = domainAnalysis.domain
 
-    // 1. Fast-path: Verified Top Legitimate Domain
-    if (TyposquattingDetector.isTopLegitimateDomain(host)) {
+    // 1. Fast-path: Verified Top Legitimate Domain (never allow homoglyph bypass)
+    if (TyposquattingDetector.isTopLegitimateDomain(host) && !domainAnalysis.hasHomoglyphs) {
       return@withContext ThreatAnalysisResult(
         id = UUID.randomUUID().toString(),
         timestamp = System.currentTimeMillis(),
@@ -311,10 +339,42 @@ object SafeAnalysisEngine {
       )
     }
 
-    // 2. Fast-path: Community Database Reputation Check
+    // 2. Fast-path: Community Database Reputation Check (Safe OR Scam Consensus)
     val communityRepo = CommunityReviewsRepository(context)
-    val isCommunitySafe = communityRepo.isDomainVettedSafeByCommunity(host)
-    if (isCommunitySafe) {
+    if (communityRepo.isDomainFlaggedScamByCommunity(host)) {
+      return@withContext ThreatAnalysisResult(
+        id = UUID.randomUUID().toString(),
+        timestamp = System.currentTimeMillis(),
+        inputMessage = "",
+        inputUrl = cleanUrl,
+        overallScore = 90,
+        threatLevel = ThreatLevel.DANGER,
+        verdictTitle = "Community Flagged Scam Domain",
+        verdictSummary = "ScamShield community reports flagged $host as an active phishing or scam site.",
+        attackVector = "Community Scam Alert ($host)",
+        layerScores = LayerScores(0, 90, 80, 90),
+        aiFindings = listOf(
+          AiFinding(
+            title = "Community Scam Consensus",
+            description = "Verified ScamShield user reviews flagged $host as dangerous.",
+            severity = FindingSeverity.CRITICAL,
+            category = "Community"
+          )
+        ),
+        infrastructurePath = emptyList(),
+        redirectChain = emptyList(),
+        predictedAttackPath = emptyList(),
+        scamLessons = emptyList(),
+        recommendedActions = listOf("Do not open this link or enter account credentials."),
+        evidenceMatrix = emptyList(),
+        identityConsistency = null,
+        isPrivacyModeActive = true,
+        isLiveProbed = false,
+        rawTelemetry = "Community scam alert fast-path"
+      )
+    }
+
+    if (domainAnalysis.riskScore == 0 && communityRepo.isDomainVettedSafeByCommunity(host)) {
       return@withContext ThreatAnalysisResult(
         id = UUID.randomUUID().toString(),
         timestamp = System.currentTimeMillis(),
@@ -347,14 +407,24 @@ object SafeAnalysisEngine {
       )
     }
 
-    // 3. Fast Threat API check (VirusTotal & Threat Feeds ONLY — No heavy page DOM download or AI)
-    val threatDbResult = ThreatDatabaseConnector.checkUrl(cleanUrl, host)
-    val isMaliciousInApi = threatDbResult.virusTotal.maliciousCount >= 2 ||
-        threatDbResult.phishTank.inDatabase ||
-        threatDbResult.urlhaus.isListed
-
-    if (isMaliciousInApi) {
-      val score = 88
+    // 3. Fast On-Device Brand Impersonation, Homoglyph & APK Sideload Trap Guard
+    val isDirectApk = cleanUrl.lowercase().let { it.endsWith(".apk") || it.contains(".apk?") }
+    if (domainAnalysis.targetBrandImpersonated != null || isDirectApk || domainAnalysis.riskScore >= 60) {
+      val brand = domainAnalysis.targetBrandImpersonated
+      val score = when {
+        brand != null -> 88
+        isDirectApk -> 85
+        else -> domainAnalysis.riskScore.coerceIn(76, 92)
+      }
+      val vector = when {
+        brand != null -> "Brand Impersonation ($brand)"
+        isDirectApk -> "Unverified APK Sideload"
+        else -> "High-Risk Domain Anomaly ($host)"
+      }
+      val summary = buildString {
+        if (wasUnshortened) append("Shortened URL redirected to $host. ")
+        append(domainAnalysis.redFlags.firstOrNull() ?: "Critical domain impersonation or malicious payload indicator detected.")
+      }
       return@withContext ThreatAnalysisResult(
         id = UUID.randomUUID().toString(),
         timestamp = System.currentTimeMillis(),
@@ -362,47 +432,124 @@ object SafeAnalysisEngine {
         inputUrl = cleanUrl,
         overallScore = score,
         threatLevel = ThreatLevel.DANGER,
-        verdictTitle = "Confirmed Malicious in Threat API",
-        verdictSummary = "Flagged by multi-engine security databases (VirusTotal: ${threatDbResult.virusTotal.summaryText}; ${threatDbResult.urlhaus.summaryText}).",
+        verdictTitle = if (brand != null) "Fake $brand Link Blocked" else "High-Risk Screen Link Detected",
+        verdictSummary = summary,
+        attackVector = vector,
+        layerScores = LayerScores(0, score, 75, 85),
+        aiFindings = domainAnalysis.redFlags.map { flag ->
+          AiFinding(
+            title = "Real-Time Domain Shield Match",
+            description = flag,
+            severity = FindingSeverity.CRITICAL,
+            category = "Domain"
+          )
+        },
+        infrastructurePath = emptyList(),
+        redirectChain = if (wasUnshortened) listOf(RedirectHop(1, initialCleanUrl, cleanUrl, 302, 0L, null)) else emptyList(),
+        predictedAttackPath = emptyList(),
+        scamLessons = emptyList(),
+        recommendedActions = listOf("Do not open this link or enter login credentials/OTP."),
+        evidenceMatrix = emptyList(),
+        identityConsistency = null,
+        isPrivacyModeActive = true,
+        isLiveProbed = wasUnshortened,
+        rawTelemetry = "Real-time heuristic fast-path (score=$score)"
+      )
+    }
+
+    // 4. Live Threat APIs (OpenPhish, Phishing Army, urlscan.io, VirusTotal, URLhaus)
+    val threatDbResult = ThreatDatabaseConnector.checkUrl(cleanUrl, host)
+    val isMaliciousInApi = threatDbResult.virusTotal.maliciousCount >= 2 ||
+      threatDbResult.phishTank.isListed ||
+      threatDbResult.urlhaus.isListed ||
+      threatDbResult.urlscan.maliciousVerdict
+
+    if (isMaliciousInApi) {
+      val score = 90
+      return@withContext ThreatAnalysisResult(
+        id = UUID.randomUUID().toString(),
+        timestamp = System.currentTimeMillis(),
+        inputMessage = "",
+        inputUrl = cleanUrl,
+        overallScore = score,
+        threatLevel = ThreatLevel.DANGER,
+        verdictTitle = "Confirmed Malicious in Threat Feeds",
+        verdictSummary = "${threatDbResult.phishTank.summaryText} • ${threatDbResult.urlscan.summaryText}",
         attackVector = "Blacklisted Web Threat",
-        layerScores = LayerScores(0, 90, 85, 90),
+        layerScores = LayerScores(0, 90, 88, 90),
         aiFindings = listOf(
           AiFinding(
-            title = "Multi-Engine Threat API Blacklist Match",
-            description = "URL is confirmed malicious in real threat feeds (VirusTotal/URLhaus).",
+            title = "Live Threat Feed Blacklist Match",
+            description = "${threatDbResult.phishTank.summaryText}; ${threatDbResult.virusTotal.summaryText}; ${threatDbResult.urlscan.summaryText}",
             severity = FindingSeverity.CRITICAL,
             category = "Threat Feed"
           )
         ),
         infrastructurePath = emptyList(),
-        redirectChain = emptyList(),
+        redirectChain = if (wasUnshortened) listOf(RedirectHop(1, initialCleanUrl, cleanUrl, 302, 0L, null)) else emptyList(),
         predictedAttackPath = emptyList(),
         scamLessons = emptyList(),
         recommendedActions = listOf("Do not enter credentials or download files from this site."),
         evidenceMatrix = emptyList(),
         identityConsistency = null,
         isPrivacyModeActive = true,
-        isLiveProbed = false,
-        rawTelemetry = "API confirmed threat"
+        isLiveProbed = wasUnshortened,
+        rawTelemetry = "Live API confirmed threat"
       )
     }
 
-    // Default for unflagged sites: SAFE / Clean in API! Do NOT treat as suspicious!
+    val isFreshSuspicious = domainAnalysis.riskScore >= 40 ||
+      (threatDbResult.urlscan.domainAgeDays != null && threatDbResult.urlscan.domainAgeDays < 14 && domainAnalysis.riskScore >= 25)
+    if (isFreshSuspicious) {
+      val warnScore = maxOf(domainAnalysis.riskScore, 55)
+      return@withContext ThreatAnalysisResult(
+        id = UUID.randomUUID().toString(),
+        timestamp = System.currentTimeMillis(),
+        inputMessage = "",
+        inputUrl = cleanUrl,
+        overallScore = warnScore,
+        threatLevel = ThreatLevel.SUSPICIOUS,
+        verdictTitle = "Suspicious Unverified Domain",
+        verdictSummary = domainAnalysis.redFlags.firstOrNull()
+          ?: "Newly registered or anomalous domain detected (${threatDbResult.urlscan.summaryText}).",
+        attackVector = "Suspicious Link ($host)",
+        layerScores = LayerScores(0, warnScore, 45, 50),
+        aiFindings = domainAnalysis.redFlags.map { flag ->
+          AiFinding(
+            title = "Real-Time Risk Signal",
+            description = flag,
+            severity = FindingSeverity.HIGH,
+            category = "Link"
+          )
+        },
+        infrastructurePath = emptyList(),
+        redirectChain = emptyList(),
+        predictedAttackPath = emptyList(),
+        scamLessons = emptyList(),
+        recommendedActions = listOf("Tap Deep Audit before trusting or signing into this website."),
+        evidenceMatrix = emptyList(),
+        identityConsistency = null,
+        isPrivacyModeActive = true,
+        isLiveProbed = false,
+        rawTelemetry = "Real-time suspicious heuristic"
+      )
+    }
+
     return@withContext ThreatAnalysisResult(
       id = UUID.randomUUID().toString(),
       timestamp = System.currentTimeMillis(),
       inputMessage = "",
       inputUrl = cleanUrl,
-      overallScore = 15,
+      overallScore = 10,
       threatLevel = ThreatLevel.SAFE,
-      verdictTitle = "Clean in Threat Feeds",
-      verdictSummary = "No security engines flagged this URL in VirusTotal or URLhaus.",
+      verdictTitle = "Clean in Live Threat Feeds",
+      verdictSummary = "Checked across OpenPhish, Phishing Army, urlscan.io & heuristics with 0 detections.",
       attackVector = "Unlisted / Clean",
       layerScores = LayerScores(0, 10, 10, 10),
       aiFindings = listOf(
         AiFinding(
-          title = "Clean Reputation in Threat Database",
-          description = "Checked against global threat databases with 0 detections.",
+          title = "Clean Reputation in Live Threat Feeds",
+          description = "${threatDbResult.phishTank.summaryText}; ${threatDbResult.urlscan.summaryText}",
           severity = FindingSeverity.INFO,
           category = "Threat Feed"
         )
@@ -415,8 +562,8 @@ object SafeAnalysisEngine {
       evidenceMatrix = emptyList(),
       identityConsistency = null,
       isPrivacyModeActive = true,
-      isLiveProbed = false,
-      rawTelemetry = "API clean check"
+      isLiveProbed = wasUnshortened,
+      rawTelemetry = "Live API clean check"
     )
   }
 
@@ -469,18 +616,53 @@ object SafeAnalysisEngine {
   }
 
   private fun lookupIpOrgViaRdap(ip: String): Pair<String?, String?> {
-    return try {
-      val rdapClient = okHttpClient.newBuilder()
-        .connectTimeout(1200, TimeUnit.MILLISECONDS)
-        .readTimeout(1500, TimeUnit.MILLISECONDS)
-        .callTimeout(1800, TimeUnit.MILLISECONDS)
-        .build()
+    val fastClient = okHttpClient.newBuilder()
+      .connectTimeout(1500, TimeUnit.MILLISECONDS)
+      .readTimeout(2000, TimeUnit.MILLISECONDS)
+      .callTimeout(2500, TimeUnit.MILLISECONDS)
+      .build()
+
+    // 1. Primary: ipwho.is global ASN + country JSON API
+    try {
       val req = Request.Builder()
-        .url("https://rdap.org/ip/$ip")
+        .url("https://ipwho.is/$ip")
+        .header("User-Agent", "ScamShield-360-Android/${com.example.BuildConfig.VERSION_NAME}")
+        .header("Accept", "application/json")
+        .get()
+        .build()
+      fastClient.newCall(req).execute().use { resp ->
+        if (resp.isSuccessful) {
+          val body = resp.body?.string()
+          if (!body.isNullOrBlank()) {
+            val json = org.json.JSONObject(body)
+            if (json.optBoolean("success", false)) {
+              val conn = json.optJSONObject("connection")
+              val org = conn?.optString("org", "")?.trim()?.ifBlank { null }
+                ?: conn?.optString("isp", "")?.trim()?.ifBlank { null }
+              val asnNum = conn?.optInt("asn", 0)?.takeIf { it > 0 }
+              val country = json.optString("country_code", "").trim().ifBlank { null }
+              val label = when {
+                org != null && asnNum != null -> "$org (AS$asnNum)"
+                org != null -> org
+                else -> null
+              }
+              if (label != null || country != null) {
+                return Pair(label, country)
+              }
+            }
+          }
+        }
+      }
+    } catch (_: Exception) {}
+
+    // 2. Backup: ARIN RDAP Registry
+    return try {
+      val req = Request.Builder()
+        .url("https://rdap.arin.net/registry/ip/$ip")
         .header("Accept", "application/rdap+json, application/json")
         .get()
         .build()
-      rdapClient.newCall(req).execute().use { resp ->
+      fastClient.newCall(req).execute().use { resp ->
         if (!resp.isSuccessful) return Pair(null, null)
         val body = resp.body?.string() ?: return Pair(null, null)
         val json = org.json.JSONObject(body)
@@ -497,6 +679,33 @@ object SafeAnalysisEngine {
       }
     } catch (_: Exception) {
       Pair(null, null)
+    }
+  }
+
+  private fun lookupIpViaGoogleDoH(host: String): String? {
+    return try {
+      val req = Request.Builder()
+        .url("https://dns.google/resolve?name=$host&type=A")
+        .header("Accept", "application/json")
+        .get()
+        .build()
+      okHttpClient.newCall(req).execute().use { resp ->
+        if (!resp.isSuccessful) return null
+        val body = resp.body?.string() ?: return null
+        val json = org.json.JSONObject(body)
+        if (json.optInt("Status", -1) != 0) return null
+        val answers = json.optJSONArray("Answer") ?: return null
+        for (i in 0 until answers.length()) {
+          val ans = answers.optJSONObject(i) ?: continue
+          if (ans.optInt("type", 0) == 1) {
+            val data = ans.optString("data", "").trim()
+            if (data.isNotBlank()) return data
+          }
+        }
+        null
+      }
+    } catch (_: Exception) {
+      null
     }
   }
 
@@ -530,8 +739,14 @@ object SafeAnalysisEngine {
           resolvedIp = inet.hostAddress
           dnsResolved = true
         } catch (e: Exception) {
-          dnsResolved = false
-          Log.w(TAG, "DNS resolution exception for $host: ${e.message}")
+          val dohIp = lookupIpViaGoogleDoH(host)
+          if (dohIp != null) {
+            resolvedIp = dohIp
+            dnsResolved = true
+          } else {
+            dnsResolved = false
+            Log.w(TAG, "DNS resolution exception for $host: ${e.message}")
+          }
         }
       }
 
@@ -818,7 +1033,7 @@ object SafeAnalysisEngine {
       )
     }
 
-    if (threatDb.virusTotal.maliciousCount >= 2 || threatDb.phishTank.isListed || threatDb.urlhaus.isListed) {
+    if (threatDb.virusTotal.maliciousCount >= 2 || threatDb.phishTank.isListed || threatDb.urlhaus.isListed || threatDb.urlscan.maliciousVerdict) {
       webRisk = (webRisk + 75).coerceAtLeast(80)
       linkRisk = (linkRisk + 65).coerceAtLeast(75)
       behaviorRisk = (behaviorRisk + 50).coerceAtLeast(70)
@@ -828,9 +1043,19 @@ object SafeAnalysisEngine {
       findings.add(
         AiFinding(
           title = "Multi-Engine Threat Feed Match",
-          description = "Flagged by real threat databases (VirusTotal: ${threatDb.virusTotal.summaryText}; ${threatDb.urlhaus.summaryText}).",
+          description = "Flagged by live threat intelligence (${threatDb.phishTank.summaryText}; ${threatDb.virusTotal.summaryText}; ${threatDb.urlscan.summaryText}).",
           severity = FindingSeverity.CRITICAL,
           category = "Threat Feed"
+        )
+      )
+    } else if (threatDb.urlscan.domainAgeDays != null && threatDb.urlscan.domainAgeDays < 14 && !isTopDomain) {
+      webRisk += 25
+      findings.add(
+        AiFinding(
+          title = "Newly Observed Domain (${threatDb.urlscan.domainAgeDays}d old)",
+          description = "urlscan.io reports this domain is only ${threatDb.urlscan.domainAgeDays} days old — disposable scam campaigns frequently use newly registered domains.",
+          severity = FindingSeverity.MEDIUM,
+          category = "Network"
         )
       )
     }
@@ -1030,7 +1255,7 @@ object SafeAnalysisEngine {
       )
     )
 
-    // 2. PhishTank Check
+    // 2. OpenPhish & Phishing Army (PhishTank / CERT.PL Aggregate)
     val isKnownPhish = threatDb.phishTank.isListed ||
         (domainAnalysis?.riskScore ?: 0) >= 40 ||
         isBrandSpoof ||
@@ -1039,16 +1264,16 @@ object SafeAnalysisEngine {
 
     evidenceList.add(
       EvidenceItem(
-        indicator = "Phishing Database Verification",
-        result = if (threatDb.phishTank.isListed) threatDb.phishTank.summaryText else if (isKnownPhish) "Listed (Confirmed Phish / Typosquat Campaign)" else "Not Listed (Unlisted ≠ Safe)",
-        source = "PhishTank / Cisco Talos",
-        status = if (isKnownPhish) EvidenceStatus.DANGER else EvidenceStatus.NEUTRAL,
+        indicator = "Live Phishing Feed Verification",
+        result = if (threatDb.phishTank.isListed) threatDb.phishTank.summaryText else if (isKnownPhish) "Flagged (Confirmed Phish / Typosquat Signature)" else threatDb.phishTank.summaryText,
+        source = "OpenPhish & Phishing Army (PhishTank/CERT.PL)",
+        status = if (isKnownPhish) EvidenceStatus.DANGER else if (threatDb.phishTank.verified) EvidenceStatus.VERIFIED else EvidenceStatus.NEUTRAL,
         detail = if (threatDb.phishTank.isListed) {
-          "URL cross-referenced against PhishTank threat database: ${threatDb.phishTank.summaryText}"
+          "URL/host matched live active phishing blocklist: ${threatDb.phishTank.summaryText}"
         } else if (isKnownPhish) {
-          "Domain or destination matches confirmed phishing indicators, brand typosquats, and blacklisted signatures."
+          "Domain or destination matches confirmed phishing indicators, brand typosquats, or deceptive patterns."
         } else {
-          "Not listed in static database. Crucial: 'Not listed' NEVER guarantees safety, as newly registered phishing domains evade static lists."
+          "Checked live OpenPhish & Phishing Army feeds. Note: zero-day scam domains can appear before blocklist propagation."
         }
       )
     )
@@ -1058,15 +1283,15 @@ object SafeAnalysisEngine {
     evidenceList.add(
       EvidenceItem(
         indicator = "Malware & Spam Reputation",
-        result = if (threatDb.urlhaus.isListed) threatDb.urlhaus.summaryText else if (isUrlhausFlagged) "High Risk: Listed in URLhaus / Spamhaus DBL" else "Clean / Unlisted in Spamhaus DBL",
-        source = "URLhaus (abuse.ch) & Spamhaus",
+        result = if (threatDb.urlhaus.isListed) threatDb.urlhaus.summaryText else if (isUrlhausFlagged) "High Risk: Malware / Impersonation Signatures" else threatDb.urlhaus.summaryText,
+        source = "URLhaus (abuse.ch) & Heuristics",
         status = if (isUrlhausFlagged) EvidenceStatus.DANGER else EvidenceStatus.VERIFIED,
         detail = if (threatDb.urlhaus.isListed) {
           "URLhaus (abuse.ch) query result: ${threatDb.urlhaus.summaryText}"
         } else if (isUrlhausFlagged) {
-          "Domain exhibits indicators of malicious host distribution or spam reputation listing."
+          "Domain exhibits indicators of malicious host distribution or credential trap spoofing."
         } else {
-          "No malicious malware distribution signatures detected on Spamhaus DBL or URLhaus."
+          threatDb.urlhaus.summaryText
         }
       )
     )
@@ -1098,7 +1323,7 @@ object SafeAnalysisEngine {
       isVerifiedOfficialDomain || (!vtReport.isFlagged && vtReport.maliciousCount == 0) -> EvidenceStatus.VERIFIED
       else -> EvidenceStatus.NEUTRAL
     }
-    val vtSourceLabel = if (vtReport.isLiveApiExecuted) "VirusTotal API v3 (Live)" else "VirusTotal Intelligence (Fallback)"
+    val vtSourceLabel = if (vtReport.isLiveApiExecuted) "VirusTotal API v3 (Live)" else "VirusTotal Intelligence (Heuristic)"
     evidenceList.add(
       EvidenceItem(
         indicator = "Independent Security Intelligence",
@@ -1108,7 +1333,7 @@ object SafeAnalysisEngine {
         detail = if (vtReport.isLiveApiExecuted) {
           "Real-time VirusTotal API query: ${vtReport.maliciousCount} malicious, ${vtReport.suspiciousCount} suspicious out of ${vtReport.totalEngines} global anti-malware vendors."
         } else {
-          "Aggregated intelligence from 72 global anti-malware and threat intelligence vendors."
+          vtReport.summaryText
         }
       )
     )
@@ -1118,33 +1343,35 @@ object SafeAnalysisEngine {
       EvidenceItem(
         indicator = "DNS Root Resolution & Host Validity",
         result = if (probe.dnsResolved || isVerifiedOfficialDomain) "A-Record Resolved (${probe.resolvedIp ?: "Public IP"})" else "Failed: ERR_NAME_NOT_RESOLVED (Server IP Not Found)",
-        source = "Public DNS Root Servers",
+        source = "System DNS & Google DoH",
         status = if (probe.dnsResolved || isVerifiedOfficialDomain) EvidenceStatus.VERIFIED else EvidenceStatus.DANGER,
         detail = if (probe.dnsResolved || isVerifiedOfficialDomain) {
           "Domain resolves to active network IP address (${probe.resolvedIp ?: "Public Anycast"}) with valid A-records."
         } else {
-          "Server IP address could not be found. Domain has no reachable A-records, indicating an unregistered typosquatting trap, temporary scam landing page, or domain takedown."
+          "Server IP address could not be found via system DNS or Google DoH, indicating an unregistered trap or taken-down scam host."
         }
       )
     )
 
-    // 7. Controlled Sandbox Probing & Honeytrap Traversal (urlscan.io)
+    // 7. Live urlscan.io & HTTP Sandbox Probe
     val hasRedirects = probe.redirectHops.isNotEmpty()
-    val isSandboxDanger = probe.detectedForms || (!probe.dnsResolved && !isVerifiedOfficialDomain && (domainAnalysis?.riskScore ?: 0) >= 30)
+    val isSandboxDanger = probe.detectedForms || threatDb.urlscan.maliciousVerdict || (!probe.dnsResolved && !isVerifiedOfficialDomain && (domainAnalysis?.riskScore ?: 0) >= 30)
     evidenceList.add(
       EvidenceItem(
-        indicator = "Sandbox Honeytrap Probe & Navigation",
-        result = if (probe.detectedForms) "Interactive Form Intercepted (Honeytrap Active)" else if (hasRedirects) "${probe.redirectHops.size} redirect hops detected" else if (!probe.dnsResolved && !isVerifiedOfficialDomain) "NXDOMAIN (Host Resolution Failed)" else "Direct destination (0 redirects)",
-        source = "urlscan.io Controlled Sandbox",
-        status = if (isSandboxDanger) EvidenceStatus.DANGER else if (hasRedirects) EvidenceStatus.WARNING else EvidenceStatus.VERIFIED,
-        detail = if (probe.detectedForms) {
-          "Sandbox executed automated honeytrap form navigation using non-existent synthetic credentials to inspect exfiltration behavior."
+        indicator = "HTTP Probe & urlscan.io Intelligence",
+        result = if (threatDb.urlscan.maliciousVerdict) threatDb.urlscan.summaryText else if (probe.detectedForms) "Credential Form Detected" else if (hasRedirects) "${probe.redirectHops.size} cross-domain redirect hop(s)" else if (!probe.dnsResolved && !isVerifiedOfficialDomain) "NXDOMAIN (Host Unreachable)" else threatDb.urlscan.summaryText,
+        source = "urlscan.io Search API & HTTP Probe",
+        status = if (isSandboxDanger) EvidenceStatus.DANGER else if (hasRedirects || (threatDb.urlscan.domainAgeDays != null && threatDb.urlscan.domainAgeDays < 14)) EvidenceStatus.WARNING else EvidenceStatus.VERIFIED,
+        detail = if (threatDb.urlscan.maliciousVerdict) {
+          "urlscan.io flagged malicious behavior (${threatDb.urlscan.summaryText})."
+        } else if (probe.detectedForms) {
+          "Isolated HTTP probe observed password or payment input fields on $cleanHostName."
         } else if (!probe.dnsResolved && !isVerifiedOfficialDomain) {
-          "Sandbox probe could not reach remote host. Server IP address could not be resolved."
+          "Remote host could not be reached via DNS or HTTP."
         } else if (hasRedirects) {
-          "URL executes intermediate redirect hops across proxy endpoints to bypass perimeter filters."
+          "URL executes intermediate redirect hops across external domains."
         } else {
-          "Observed direct HTTP connection without automated redirect hops."
+          "${probe.notes}. urlscan.io: ${threatDb.urlscan.summaryText}"
         }
       )
     )

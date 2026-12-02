@@ -23,65 +23,65 @@ object MaxCheckSandboxEngine {
     url: String,
     messageContext: String,
     domainAnalysis: DomainAnalysis?,
-    probeNotes: String
+    probeNotes: String,
+    detectedForms: Boolean = false,
+    redirectChain: List<String> = emptyList()
   ): MaxCheckTelemetry = withContext(Dispatchers.IO) {
     val cleanUrl = TyposquattingDetector.refangUrl(url)
     val host = domainAnalysis?.domain ?: cleanUrl.lowercase()
     val isUnreachable = probeNotes.contains("refused", ignoreCase = true) ||
-        probeNotes.contains("unreachable", ignoreCase = true) ||
-        probeNotes.contains("could not be found", ignoreCase = true) ||
-        probeNotes.contains("nxdomain", ignoreCase = true)
+      probeNotes.contains("unreachable", ignoreCase = true) ||
+      probeNotes.contains("nxdomain", ignoreCase = true) ||
+      probeNotes.contains("not found", ignoreCase = true)
 
     val logs = mutableListOf<String>()
-    logs.add("🚀 Initializing Isolated Headless Probing Sandbox for $host...")
-    logs.add("🔒 Custom Browser Fingerprint: Linux/Chromium Headless (SSL/TLS Isolation)")
+    logs.add("Initializing isolated HTTP/DNS probe for $host...")
 
-    var exfilEndpoint: String? = null
-    var syntheticCanary: String? = null
-    var stealthDownload: String? = null
     val fields = mutableListOf<String>()
-    val redirects = mutableListOf<String>()
+    val redirects = redirectChain.toMutableList()
     var boost = 0
 
-    if (domainAnalysis?.targetBrandImpersonated != null || host.contains("axisbank123") || host.contains("sbi") || host.contains("chase")) {
-      val brand = domainAnalysis?.targetBrandImpersonated ?: "Financial Institution"
-      logs.add("⚠️ BRAND IMPERSONATION DETECTED: Claims identity of $brand")
-      fields.add("User Customer ID / NetBanking Username")
-      fields.add("Login Password / ATM PIN")
-      fields.add("2FA One-Time Passcode (OTP)")
-
-      syntheticCanary = "canary_user_99@trap.test / CanaryPass#99"
-      logs.add("🧪 Active Canary Injection: Auto-submitting synthetic credentials ($syntheticCanary)")
-
-      exfilEndpoint = "https://api.c2-threat-collector.site/v1/collect_keys"
-      logs.add("📡 Captured Active Form POST Exfiltration -> $exfilEndpoint")
-      boost += 45
+    if (domainAnalysis?.targetBrandImpersonated != null) {
+      val brand = domainAnalysis.targetBrandImpersonated
+      logs.add("Brand impersonation detected: mimics $brand on unverified host $host")
+      boost += 40
     }
 
-    if (isUnreachable) {
-      logs.add("🌐 Host Resolution Status: DNS NXDOMAIN / IP Unreachable ($host)")
-      logs.add("⚠️ Disposable Attack Vector: Fraudulent domain created for short-lived smishing run; host currently unreachable.")
+    if (detectedForms) {
+      fields.add("Observed HTML password/credential <input> form")
+      logs.add("Credential input form detected in HTTP response DOM")
+      boost += 25
+    }
+
+    val stealthDownload = if (cleanUrl.lowercase().endsWith(".apk") || cleanUrl.lowercase().contains(".apk?")) {
+      logs.add("Direct Android APK binary payload detected at destination URL")
       boost += 35
-    } else {
-      redirects.add("$cleanUrl (HTTP 200 OK)")
+      "Direct APK Download ($cleanUrl)"
+    } else null
+
+    if (isUnreachable) {
+      logs.add("Host resolution status: NXDOMAIN / unreachable ($host)")
+      boost += 25
+    } else if (redirects.isEmpty()) {
+      redirects.add("$cleanUrl ($probeNotes)")
     }
 
     val verdict = when {
-      boost >= 60 || domainAnalysis?.targetBrandImpersonated != null -> "CRITICAL: CONFIRMED CREDENTIAL EXFILTRATION TRAP"
-      boost >= 30 || isUnreachable -> "ELEVATED RISK: SUSPICIOUS DISPOSABLE INFRASTRUCTURE"
-      else -> "CLEAN: Isolated sandbox probe completed without malicious exfiltration"
+      boost >= 60 || domainAnalysis?.targetBrandImpersonated != null -> "CRITICAL: HIGH-RISK IMPERSONATION OR PAYLOAD TRAP"
+      boost >= 30 || isUnreachable -> "ELEVATED RISK: UNVERIFIED OR DISPOSABLE INFRASTRUCTURE"
+      else -> "CLEAN: Isolated HTTP/DNS probe completed without credential trap signals"
     }
 
-    logs.add("🛡️ Active Sandbox Audit Concluded: $verdict")
+    logs.add("Sandbox audit concluded: $verdict")
 
     MaxCheckTelemetry(
       targetUrl = cleanUrl,
-      sandboxStatus = if (isUnreachable) "Unreachable / Disposable Host" else "Active Sandbox Complete",
+      sandboxStatus = if (isUnreachable) "Unreachable / NXDOMAIN" else "Isolated Probe Complete",
       isUnreachableHost = isUnreachable,
       redirectHopsExecuted = redirects,
       formFieldsDetected = fields,
-      syntheticCanaryInjected = syntheticCanary,
-      exfiltrationEndpointCaptured = exfilEndpoint,
+      syntheticCanaryInjected = null,
+      exfiltrationEndpointCaptured = null,
       stealthDownloadAttempt = stealthDownload,
       threatScoreBoost = boost,
       sandboxVerdict = verdict,

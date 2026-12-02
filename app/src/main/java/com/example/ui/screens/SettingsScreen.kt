@@ -36,13 +36,15 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.ScreenSearchDesktop
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -65,7 +67,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
+import com.example.BuildConfig
 import com.example.R
+import com.example.data.analyzer.ApiEndpointHealth
+import com.example.data.analyzer.ApiServiceHealthState
 import com.example.security.BiometricAuthHelper
 import com.example.security.BiometricAvailability
 import com.example.ui.components.CyberBrandGradient
@@ -93,6 +98,9 @@ fun SettingsScreen(
   isBiometricLockEnabled: Boolean,
   hasNotificationPermission: Boolean,
   isAccessibilityEnabled: Boolean,
+  apiHealthReport: List<ApiEndpointHealth> = emptyList(),
+  isCheckingApis: Boolean = false,
+  onCheckAllApis: () -> Unit = {},
   onToggleTheme: () -> Unit,
   onToggleDevMode: () -> Unit,
   onSetBiometricLockEnabled: (Boolean) -> Unit,
@@ -440,7 +448,7 @@ fun SettingsScreen(
     item {
       CyberGlassCard(cornerRadius = 22.dp, contentPadding = 0.dp) {
         SettingsActionRow(
-          icon = Icons.Default.NotificationsActive,
+          icon = Icons.Default.CloudDone,
           iconTint = if (hasNotificationPermission) safeAccent else warnAccent,
           title = "Live Notification Permission",
           subtitle = if (hasNotificationPermission) "Granted • Live alerts enabled" else "Tap to allow live protection notifications",
@@ -469,6 +477,111 @@ fun SettingsScreen(
           subtitle = "Open floating link scanner over your current screen",
           onClick = onLaunchOverlay
         )
+      }
+    }
+
+    // Live API & Threat Intelligence Diagnostics
+    item {
+      CyberGlassCard(cornerRadius = 22.dp, glowAccent = cyanAccent.copy(alpha = 0.25f), contentPadding = 16.dp) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+            Icon(
+              imageVector = Icons.Default.NetworkCheck,
+              contentDescription = null,
+              tint = cyanAccent,
+              modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column {
+              Text(
+                text = "Live API & Feed Diagnostics",
+                fontFamily = SpaceGrotesk,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                color = colors.onSurface
+              )
+              Text(
+                text = "Verify Gemini AI, Firestore, OpenPhish & urlscan",
+                fontFamily = SpaceGrotesk,
+                fontSize = 11.sp,
+                color = colors.onSurfaceVariant
+              )
+            }
+          }
+          Spacer(modifier = Modifier.width(8.dp))
+          Button(
+            onClick = onCheckAllApis,
+            enabled = !isCheckingApis,
+            colors = ButtonDefaults.buttonColors(containerColor = CyberBlue, contentColor = Color.White),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.testTag("run_api_health_check_button")
+          ) {
+            if (isCheckingApis) {
+              CircularProgressIndicator(
+                modifier = Modifier.size(14.dp),
+                color = Color.White,
+                strokeWidth = 2.dp
+              )
+              Spacer(modifier = Modifier.width(6.dp))
+              Text("Checking", fontFamily = SpaceGrotesk, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            } else {
+              Text("Check APIs", fontFamily = SpaceGrotesk, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+          }
+        }
+
+        if (apiHealthReport.isNotEmpty()) {
+          Spacer(modifier = Modifier.height(12.dp))
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            apiHealthReport.forEach { itemHealth ->
+              val badgeColor = when (itemHealth.state) {
+                ApiServiceHealthState.ONLINE -> safeAccent
+                ApiServiceHealthState.DEGRADED,
+                ApiServiceHealthState.KEY_OPTIONAL_NOT_SET -> warnAccent
+                ApiServiceHealthState.OFFLINE -> Color(0xFFEF4444)
+              }
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .clip(RoundedCornerShape(12.dp))
+                  .background(if (isDark) Color(0xFF0A192A) else colors.surfaceVariant)
+                  .border(1.dp, badgeColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                  .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = itemHealth.name,
+                    fontFamily = SpaceGrotesk,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    color = colors.onSurface
+                  )
+                  Text(
+                    text = itemHealth.detail,
+                    fontFamily = SpaceGrotesk,
+                    fontSize = 10.sp,
+                    color = colors.onSurfaceVariant,
+                    lineHeight = 13.sp
+                  )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                  text = itemHealth.statusLabel,
+                  fontFamily = JetBrainsMono,
+                  fontSize = 9.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = badgeColor
+                )
+              }
+            }
+          }
+        }
       }
     }
 
@@ -532,15 +645,34 @@ fun SettingsScreen(
           }
           Spacer(modifier = Modifier.width(12.dp))
           Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Text(
+                text = "ScamShield 360",
+                fontFamily = SpaceGrotesk,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                color = colors.onSurface
+              )
+              Spacer(modifier = Modifier.width(8.dp))
+              Box(
+                modifier = Modifier
+                  .clip(RoundedCornerShape(8.dp))
+                  .background(cyanAccent.copy(alpha = 0.16f))
+                  .border(1.dp, cyanAccent.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                  .padding(horizontal = 8.dp, vertical = 2.dp)
+                  .testTag("app_version_badge")
+              ) {
+                Text(
+                  text = "v${BuildConfig.VERSION_NAME}",
+                  fontFamily = JetBrainsMono,
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 10.sp,
+                  color = cyanAccent
+                )
+              }
+            }
             Text(
-              text = "ScamShield 360",
-              fontFamily = SpaceGrotesk,
-              fontWeight = FontWeight.Bold,
-              fontSize = 16.sp,
-              color = colors.onSurface
-            )
-            Text(
-              text = "AI-Powered Phishing & Fraud Defense Engine",
+              text = "AI-Powered Phishing & Fraud Defense Engine • Build ${BuildConfig.VERSION_CODE}",
               fontFamily = SpaceGrotesk,
               fontSize = 11.sp,
               color = colors.onSurfaceVariant

@@ -657,14 +657,14 @@ private fun IntelligenceSourcesCard(
       IntelSourceEntry(
         shortName = "VirusTotal (72)",
         fullName = "VirusTotal API v3 (72 Vendors)",
-        description = "Real-time multi-engine domain & URL malware reputation check.",
+        description = "Multi-engine URL & domain malware reputation intelligence.",
         icon = Icons.Default.Security,
         accent = adaptiveCyan(isDark)
       ),
       IntelSourceEntry(
-        shortName = "URLhaus & PhishTank",
-        fullName = "URLhaus (abuse.ch) & PhishTank",
-        description = "Live phishing campaign & malware distribution blocklists queried in parallel.",
+        shortName = "OpenPhish & PhishArmy",
+        fullName = "OpenPhish, Phishing Army & urlscan.io",
+        description = "Live active phishing blocklists (OpenPhish, PhishTank/CERT.PL aggregate) & urlscan.io domain age checks.",
         icon = Icons.Default.Warning,
         accent = adaptiveWarnColor(isDark)
       ),
@@ -683,9 +683,9 @@ private fun IntelligenceSourcesCard(
         accent = CyberBlue
       ),
       IntelSourceEntry(
-        shortName = "Gemini AI & Sandbox",
-        fullName = "Gemini AI Agent & DNS Sandbox",
-        description = "Inspects DNS resolution, redirect hops, HTML forms & social engineering cues.",
+        shortName = "Gemini AI & DoH",
+        fullName = "Gemini 3.8 AI Agent, ipwho.is & DoH",
+        description = "Inspects Google DoH DNS, ASN routing, redirect hops, HTML forms & social engineering cues.",
         icon = Icons.Default.Public,
         accent = adaptivePurple(isDark)
       )

@@ -13,21 +13,35 @@ import com.example.data.model.ThreatAnalysisResult
 import com.example.data.model.ThreatLevel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 
 class ScreenLinkAccessibilityService : AccessibilityService() {
 
+  private data class CachedVerdict(
+    val result: ThreatAnalysisResult,
+    val checkedAtMs: Long
+  )
+
   private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-  private val scannedUrlsHistory = Collections.synchronizedSet(mutableSetOf<String>())
+  private val verdictCache = ConcurrentHashMap<String, CachedVerdict>()
+
+  @Volatile
+  private var debounceAuditJob: Job? = null
 
   companion object {
     private const val TAG = "ScreenLinkService"
+    private const val VERDICT_CACHE_TTL_MS = 5L * 60L * 1000L // 5 minutes
+    private const val MAX_CACHE_ENTRIES = 120
+    private const val EVENT_DEBOUNCE_MS = 350L
+    private const val MAX_TRAVERSAL_NODES = 350
 
     private val LEGITIMATE_BANKING_PACKAGES = mapOf(
       "com.google.android.apps.nbu.paisa.user" to "Google Pay",
@@ -251,10 +265,6 @@ class ScreenLinkAccessibilityService : AccessibilityService() {
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
     if (event == null) return
 
-    if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-      scannedUrlsHistory.clear()
-    }
-
     val packageName = event.packageName?.toString()?.lowercase() ?: ""
     val ownPkg = applicationContext.packageName.lowercase()
     // Do not audit ScamShield's own screens or transient/system UI!
@@ -270,23 +280,29 @@ class ScreenLinkAccessibilityService : AccessibilityService() {
       Log.i(TAG, "Banking app exited to $packageName. Resuming auto-scanning immediately.")
       _isBankingPrivacyActive.value = false
       _detectedBankingAppName.value = null
-      scannedUrlsHistory.clear()
       LinkGuardianService.updateBankingPrivacyStatus(applicationContext, isPaused = false, appName = null)
     }
 
     val node = rootInActiveWindow ?: return
     val collectedText = StringBuilder()
-    traverseNodes(node, collectedText)
-    val text = collectedText.toString()
-    val textLower = text.lowercase()
+    val urlBarText = StringBuilder()
+    val visited = intArrayOf(0)
+    traverseNodes(node, collectedText, urlBarText, isBrowser, visited)
 
-    // 1. Check for specific registered banking domains (prioritize longer domain keys like "yonoretail.sbi.bank.in" first)
+    // Prioritize browser URL bar links first so active navigation is checked before page footer links
+    val orderedText = if (urlBarText.isNotEmpty()) {
+      "${urlBarText}\n${collectedText}"
+    } else {
+      collectedText.toString()
+    }
+    val textLower = orderedText.lowercase()
+
+    // 1. Check for specific registered banking domains (prioritize longer domain keys first)
     val specificDomainMatch = LEGITIMATE_BANKING_DOMAINS.entries
       .filter { (domain, _) -> textLower.contains(domain) }
       .maxByOrNull { it.key.length }
 
     val matchedDomainEntry = specificDomainMatch ?: run {
-      // 2. Fallback to RBI .bank.in or global .bank domain if not specifically mapped
       if (textLower.contains(".bank.in")) {
         java.util.AbstractMap.SimpleEntry("bank.in", "Verified Banking Portal (.bank.in)")
       } else if (textLower.contains(".bank/") || textLower.contains(".bank ") || textLower.endsWith(".bank")) {
@@ -309,9 +325,7 @@ class ScreenLinkAccessibilityService : AccessibilityService() {
       activeAppName = matchedDomainEntry.value
       isLegitBankDomain = true
     } else if (isBrowser && activeBankingDomainInBrowser != null) {
-      // Sticky Banking Privacy Shield:
-      // While user stays in Chrome, keep privacy active UNLESS user explicitly navigates to a distinct external non-banking site
-      val urls = SafeAnalysisEngine.extractAllUrls(text)
+      val urls = SafeAnalysisEngine.extractAllUrls(orderedText)
       val navigatedToExternal = urls.any { u ->
         val host = u.substringAfter("://").substringBefore('/').lowercase()
         host.isNotBlank() &&
@@ -337,13 +351,11 @@ class ScreenLinkAccessibilityService : AccessibilityService() {
       isLegitBankDomain = false
     }
 
-    // Check if the current browser window actually contains the active bank domain anymore
     if (isBrowser && activeBankingDomainInBrowser != null) {
       val domainPresentInWindow = textLower.contains(activeBankingDomainInBrowser!!) ||
           (matchedDomainEntry != null && matchedDomainEntry.key == activeBankingDomainInBrowser)
 
       if (!domainPresentInWindow) {
-        // User closed the tab, typed a new URL, navigated back, or switched to another page!
         Log.i(TAG, "Banking exit detected: User left banking domain ($activeBankingDomainInBrowser). Resuming live scanning immediately.")
         activeBankingDomainInBrowser = null
         activeBankingNameInBrowser = null
@@ -351,7 +363,7 @@ class ScreenLinkAccessibilityService : AccessibilityService() {
       }
     }
 
-    val currentScreenUrls = if (text.isNotBlank()) SafeAnalysisEngine.extractAllUrls(text) else emptyList()
+    val currentScreenUrls = if (orderedText.isNotBlank()) SafeAnalysisEngine.extractAllUrls(orderedText) else emptyList()
     val resolvedScreenUrls = if (currentScreenUrls.isNotEmpty()) {
       currentScreenUrls
     } else if (isLegitBankDomain && activeBankingDomainInBrowser != null) {
@@ -360,55 +372,57 @@ class ScreenLinkAccessibilityService : AccessibilityService() {
       emptyList()
     }
     _visibleScreenUrls.value = resolvedScreenUrls
-    _visibleScreenTextSnippet.value = text.take(250)
+    _visibleScreenTextSnippet.value = orderedText.take(250)
 
-    // Privacy Mode Guard: If user is inside an authentic banking/UPI app or website, pause auto-scanning!
+    // Privacy Mode Guard: pause scanning inside verified banking/UPI apps or websites
     if (_isBankingPrivacyShieldEnabled.value && (isLegitBankApp || isLegitBankDomain)) {
       if (!_isBankingPrivacyActive.value || _detectedBankingAppName.value != activeAppName) {
+        debounceAuditJob?.cancel()
         _isBankingPrivacyActive.value = true
         _detectedBankingAppName.value = activeAppName
         LinkGuardianService.updateBankingPrivacyStatus(applicationContext, isPaused = true, appName = activeAppName)
         Log.i(TAG, "Financial Privacy Active: Auto-scanning paused inside verified banking environment ($activeAppName / $packageName)")
       }
       return
-    } else {
-      if (_isBankingPrivacyActive.value) {
-        _isBankingPrivacyActive.value = false
-        _detectedBankingAppName.value = null
-        scannedUrlsHistory.clear() // Clear cache so current screen links are instantly evaluated!
-        LinkGuardianService.updateBankingPrivacyStatus(applicationContext, isPaused = false, appName = null)
-        Log.i(TAG, "Financial Privacy Exited: Protection resumed. Auditing visible links immediately.")
-      }
+    } else if (_isBankingPrivacyActive.value) {
+      _isBankingPrivacyActive.value = false
+      _detectedBankingAppName.value = null
+      LinkGuardianService.updateBankingPrivacyStatus(applicationContext, isPaused = false, appName = null)
+      Log.i(TAG, "Financial Privacy Exited: Protection resumed. Auditing visible links immediately.")
     }
 
-    if (resolvedScreenUrls.isNotEmpty()) {
-      // AUTOMATION MODE:
-      // Automatically scans on-screen links on its own in real-time across all apps and non-banking browser pages!
-      if (_isAutomationModeEnabled.value) {
-        val newUrls = resolvedScreenUrls.filter { !scannedUrlsHistory.contains(it) }
-        if (newUrls.isNotEmpty()) {
-          proactivelyAuditLinks(newUrls, text)
-        }
-      }
+    if (resolvedScreenUrls.isNotEmpty() && _isAutomationModeEnabled.value) {
+      val immediateDelay = if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) 80L else EVENT_DEBOUNCE_MS
+      scheduleDebouncedAudit(resolvedScreenUrls.take(6), immediateDelay)
     }
   }
 
-  private fun proactivelyAuditLinks(urls: List<String>, messageContext: String) {
-    serviceScope.launch {
+  private fun scheduleDebouncedAudit(urls: List<String>, debounceMs: Long) {
+    debounceAuditJob?.cancel()
+    debounceAuditJob = serviceScope.launch {
+      delay(debounceMs)
+      val now = System.currentTimeMillis()
       val results = mutableListOf<ThreatAnalysisResult>()
+      var newlyCheckedCount = 0
+
       for (url in urls) {
-        if (scannedUrlsHistory.size > 25) {
-          scannedUrlsHistory.clear()
+        val cached = verdictCache[url]
+        if (cached != null && (now - cached.checkedAtMs) < VERDICT_CACHE_TTL_MS) {
+          results.add(cached.result)
+          continue
         }
-        scannedUrlsHistory.add(url)
+
         try {
-          Log.i(TAG, "Background Guard: Non-intensive API check for: $url")
-          // Lightweight threat API & Community Database check only — NO intensive sandbox, AI, or aggressive heuristics
           val result = SafeAnalysisEngine.quickApiCheck(
             url = url,
             context = applicationContext
           )
+          if (verdictCache.size >= MAX_CACHE_ENTRIES) {
+            verdictCache.clear()
+          }
+          verdictCache[url] = CachedVerdict(result, System.currentTimeMillis())
           results.add(result)
+          newlyCheckedCount++
         } catch (e: Exception) {
           Log.w(TAG, "Background API check failed for $url: ${e.message}")
         }
@@ -416,16 +430,17 @@ class ScreenLinkAccessibilityService : AccessibilityService() {
 
       val highestThreatResult = results.maxByOrNull { it.overallScore }
       if (highestThreatResult != null) {
-        // Only alert if CONFIRMED malicious in real threat API/database (VirusTotal/URLhaus)
-        val isConfirmedApiThreat = highestThreatResult.threatLevel == ThreatLevel.DANGER && highestThreatResult.overallScore >= 75
+        val isConfirmedDanger = highestThreatResult.threatLevel == ThreatLevel.DANGER && highestThreatResult.overallScore >= 75
+        val isElevatedSuspicious = highestThreatResult.threatLevel == ThreatLevel.SUSPICIOUS && highestThreatResult.overallScore >= 50
 
-        if (isConfirmedApiThreat) {
+        if (isConfirmedDanger || isElevatedSuspicious) {
           _latestAutoScanResult.value = highestThreatResult
-          LinkGuardianService.updateTelemetry(applicationContext, highestThreatResult.overallScore, true)
+          if (newlyCheckedCount > 0) {
+            LinkGuardianService.updateTelemetry(applicationContext, highestThreatResult.overallScore, true)
+          }
           val alertSummary = "${highestThreatResult.inputUrl.take(35)}... (${highestThreatResult.overallScore}/100) • ${highestThreatResult.attackVector}"
           LinkGuardianService.updateThreatAlert(applicationContext, alertSummary, highestThreatResult.overallScore)
 
-          // Post high-priority alert notification ONLY for confirmed malicious links from API
           try {
             val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val alertNotification = NotificationHelper.buildAutoScanAlertNotification(applicationContext, highestThreatResult)
@@ -434,14 +449,18 @@ class ScreenLinkAccessibilityService : AccessibilityService() {
             Log.e(TAG, "Failed to post auto-scan alert notification: ${e.message}")
           }
         } else {
-          // Clean or unflagged in threat feeds: do NOT show popup alert notifications or treat as suspicious
-          _latestAutoScanResult.value = null
-          LinkGuardianService.updateTelemetry(applicationContext, highestThreatResult.overallScore, false)
-          LinkGuardianService.clearThreatAlert(applicationContext)
-          try {
-            val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            notificationManager.cancel(NotificationHelper.AUTO_ALERT_NOTIFICATION_ID)
-          } catch (_: Exception) {}
+          if (newlyCheckedCount > 0) {
+            LinkGuardianService.updateTelemetry(applicationContext, highestThreatResult.overallScore, false)
+          }
+          // Only dismiss active alert if none of the currently visible URLs are threatening
+          if (_latestAutoScanResult.value != null) {
+            _latestAutoScanResult.value = null
+            LinkGuardianService.clearThreatAlert(applicationContext)
+            try {
+              val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+              notificationManager.cancel(NotificationHelper.AUTO_ALERT_NOTIFICATION_ID)
+            } catch (_: Exception) {}
+          }
         }
       }
     }
@@ -452,9 +471,10 @@ class ScreenLinkAccessibilityService : AccessibilityService() {
       listOf("https://$activeBankingDomainInBrowser")
     } else emptyList()
     val collectedText = StringBuilder()
-    traverseNodes(node, collectedText)
-    val text = collectedText.toString()
-    val extracted = SafeAnalysisEngine.extractAllUrls(text)
+    val urlBarText = StringBuilder()
+    traverseNodes(node, collectedText, urlBarText, false, intArrayOf(0))
+    val ordered = if (urlBarText.isNotEmpty()) "${urlBarText}\n${collectedText}" else collectedText.toString()
+    val extracted = SafeAnalysisEngine.extractAllUrls(ordered)
     if (extracted.isNotEmpty()) return extracted
     if (_isBankingPrivacyActive.value && activeBankingDomainInBrowser != null) {
       return listOf("https://$activeBankingDomainInBrowser")
@@ -462,18 +482,40 @@ class ScreenLinkAccessibilityService : AccessibilityService() {
     return emptyList()
   }
 
-  private fun traverseNodes(node: AccessibilityNodeInfo?, stringBuilder: StringBuilder) {
-    if (node == null) return
+  private fun traverseNodes(
+    node: AccessibilityNodeInfo?,
+    stringBuilder: StringBuilder,
+    urlBarBuilder: StringBuilder,
+    isBrowser: Boolean,
+    visitedCount: IntArray
+  ) {
+    if (node == null || visitedCount[0] >= MAX_TRAVERSAL_NODES) return
+    visitedCount[0]++
+
+    val viewId = node.viewIdResourceName?.lowercase() ?: ""
+    val isUrlBarNode = isBrowser && (
+      node.isEditable ||
+      viewId.contains("url_bar") ||
+      viewId.contains("omnibox") ||
+      viewId.contains("location_bar") ||
+      viewId.contains("address")
+    )
+
     val nodeText = node.text?.toString()
     if (!nodeText.isNullOrBlank()) {
-      stringBuilder.append(nodeText).append(" ")
+      if (isUrlBarNode) {
+        urlBarBuilder.append(nodeText).append(" ")
+      } else {
+        stringBuilder.append(nodeText).append(" ")
+      }
     }
     val contentDesc = node.contentDescription?.toString()
     if (!contentDesc.isNullOrBlank() && contentDesc != nodeText) {
       stringBuilder.append(contentDesc).append(" ")
     }
     for (i in 0 until node.childCount) {
-      traverseNodes(node.getChild(i), stringBuilder)
+      if (visitedCount[0] >= MAX_TRAVERSAL_NODES) break
+      traverseNodes(node.getChild(i), stringBuilder, urlBarBuilder, isBrowser, visitedCount)
     }
   }
 
@@ -481,6 +523,8 @@ class ScreenLinkAccessibilityService : AccessibilityService() {
 
   override fun onDestroy() {
     super.onDestroy()
+    debounceAuditJob?.cancel()
+    verdictCache.clear()
     serviceScope.cancel()
     if (instance == this) {
       instance = null

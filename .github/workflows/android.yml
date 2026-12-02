@@ -101,20 +101,25 @@ jobs:
       - name: Run Unit Tests
         run: gradle testDebugUnitTest --no-daemon
 
+      - name: Rename Debug APK for Release
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/ScamShield360-v2.0-beta-debug.apk
+
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ScamShield360-app-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: ScamShield360-v2.0-beta-debug
+          path: app/build/outputs/apk/debug/ScamShield360-v2.0-beta-debug.apk
 
       - name: Create GitHub Release
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/'))
         uses: softprops/action-gh-release@v2
         with:
-          files: app/build/outputs/apk/debug/app-debug.apk
+          files: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/ScamShield360-v2.0-beta-debug.apk
           tag_name: ${{ github.ref_name }}
-          name: ScamShield 360 Release ${{ github.ref_name }}
+          name: ScamShield 360 ${{ github.ref_name }}
           draft: false
-          prerelease: false
+          prerelease: ${{ contains(github.ref_name, 'beta') || contains(github.ref_name, 'alpha') || contains(github.ref_name, 'rc') || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' }}
           generate_release_notes: true
 

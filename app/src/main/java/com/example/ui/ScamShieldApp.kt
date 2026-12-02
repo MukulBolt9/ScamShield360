@@ -133,6 +133,8 @@ fun ScamShieldApp(
   val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
   val isCloudSynced by viewModel.isCloudSynced.collectAsStateWithLifecycle()
   val votedHelpfulIds by viewModel.votedHelpfulIds.collectAsStateWithLifecycle()
+  val apiHealthReport by viewModel.apiHealthReport.collectAsStateWithLifecycle()
+  val isCheckingApisHealth by viewModel.isCheckingApisHealth.collectAsStateWithLifecycle()
 
   val notificationPermissionLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestPermission()
@@ -369,6 +371,8 @@ fun ScamShieldApp(
                 currentUser = currentUser,
                 isCloudSynced = isCloudSynced,
                 votedHelpfulIds = votedHelpfulIds,
+                apiHealthReport = apiHealthReport,
+                isCheckingApisHealth = isCheckingApisHealth,
                 onRequestNotificationPermission = requestNotifPermission,
                 contentPadding = PaddingValues(top = statusTopPadding)
               )
@@ -427,6 +431,8 @@ fun ScamShieldApp(
               currentUser = currentUser,
               isCloudSynced = isCloudSynced,
               votedHelpfulIds = votedHelpfulIds,
+              apiHealthReport = apiHealthReport,
+              isCheckingApisHealth = isCheckingApisHealth,
               onRequestNotificationPermission = requestNotifPermission,
               contentPadding = PaddingValues(top = statusTopPadding)
             )
@@ -482,6 +488,8 @@ private fun MainTabContent(
   currentUser: com.google.firebase.auth.FirebaseUser? = null,
   isCloudSynced: Boolean = false,
   votedHelpfulIds: Set<String> = emptySet(),
+  apiHealthReport: List<com.example.data.analyzer.ApiEndpointHealth> = emptyList(),
+  isCheckingApisHealth: Boolean = false,
   onRequestNotificationPermission: () -> Unit,
   contentPadding: PaddingValues
 ) {
@@ -615,6 +623,9 @@ private fun MainTabContent(
         isBiometricLockEnabled = isBiometricLockEnabled,
         hasNotificationPermission = hasNotificationPermission,
         isAccessibilityEnabled = isAccessibilityEnabled,
+        apiHealthReport = apiHealthReport,
+        isCheckingApis = isCheckingApisHealth,
+        onCheckAllApis = viewModel::checkAllApisHealth,
         onToggleTheme = viewModel::toggleTheme,
         onToggleDevMode = viewModel::toggleDevMode,
         onSetBiometricLockEnabled = viewModel::setBiometricLockEnabled,
