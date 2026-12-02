@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -25,19 +24,18 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -56,41 +54,37 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.paint
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.shadow.Shadow
-import com.example.ui.theme.CyberBg
-import com.example.ui.theme.CyberBgSecondary
+import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
+import com.example.ui.components.liquid.LiquidBottomTab
+import com.example.ui.components.liquid.LiquidBottomTabs
+import com.example.ui.components.liquid.LiquidToggle
 import com.example.ui.theme.CyberBlue
-import com.example.ui.theme.CyberBorder
 import com.example.ui.theme.CyberCard
 import com.example.ui.theme.CyberCyan
 import com.example.ui.theme.CyberPurple
 import com.example.ui.theme.CyberSurface
-import com.example.ui.theme.CyberTextPrimary
 import com.example.ui.theme.CyberTextSecondary
 import com.example.ui.theme.SpaceGrotesk
 import com.example.ui.theme.StatusDanger
@@ -582,14 +576,24 @@ fun CyberFloatingBottomBar(
   modifier: Modifier = Modifier
 ) {
   val colors = MaterialTheme.colorScheme
-  val isDark = colors.background.red < 0.5f
+  val isLightTheme = colors.background.red >= 0.5f
+  val contentColor = if (isLightTheme) Color.Black else Color.White
+  val iconColorFilter = remember(contentColor) { ColorFilter.tint(contentColor) }
+
+  data class NavTabItem(
+    val index: Int,
+    val tag: String,
+    val shortLabel: String,
+    val filledIcon: ImageVector,
+    val outlinedIcon: ImageVector
+  )
 
   val items = listOf(
-    Triple(0, "Home", Pair(Icons.Filled.Home, Icons.Outlined.Home)),
-    Triple(1, "Analytics", Pair(Icons.AutoMirrored.Filled.ShowChart, Icons.AutoMirrored.Filled.ShowChart)),
-    Triple(2, "Scanner", Pair(Icons.Filled.AutoAwesome, Icons.Filled.AutoAwesome)),
-    Triple(3, "Protection", Pair(Icons.Filled.Shield, Icons.Outlined.Shield)),
-    Triple(4, "Settings", Pair(Icons.Filled.Settings, Icons.Outlined.Settings))
+    NavTabItem(0, "Home", "Home", Icons.Filled.Home, Icons.Outlined.Home),
+    NavTabItem(1, "Analytics", "Analytics", Icons.AutoMirrored.Filled.ShowChart, Icons.AutoMirrored.Filled.ShowChart),
+    NavTabItem(2, "Scanner", "Scanner", Icons.Filled.AutoAwesome, Icons.Filled.AutoAwesome),
+    NavTabItem(3, "Protection", "Shield", Icons.Filled.Shield, Icons.Outlined.Shield),
+    NavTabItem(4, "Settings", "Settings", Icons.Filled.Settings, Icons.Outlined.Settings)
   )
 
   Box(
@@ -599,95 +603,38 @@ fun CyberFloatingBottomBar(
       .padding(horizontal = 16.dp, vertical = 10.dp),
     contentAlignment = Alignment.Center
   ) {
-    Row(
+    LiquidBottomTabs(
+      selectedTabIndex = { selectedTab },
+      onTabSelected = onSelectTab,
+      backdrop = backdrop,
+      tabsCount = items.size,
       modifier = Modifier
-        .fillMaxWidth()
-        .height(68.dp)
-        .drawBackdrop(
-          backdrop = backdrop,
-          shape = { RoundedCornerShape(34.dp) },
-          effects = {
-            vibrancy()
-            blur(5.dp.toPx())
-            lens(
-              refractionHeight = 20.dp.toPx(),
-              refractionAmount = 42.dp.toPx(),
-              depthEffect = true,
-              chromaticAberration = true
-            )
-          },
-          highlight = { Highlight.Default },
-          shadow = {
-            Shadow(
-              radius = 18.dp,
-              color = if (isDark) CyberCyan.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.14f)
-            )
-          },
-          onDrawSurface = {
-            drawRect(
-              color = if (isDark) Color(0x26132E4D) else Color(0xCCF7FAFE)
-            )
-          }
-        )
-        .border(
-          width = 1.dp,
-          brush = Brush.verticalGradient(
-            listOf(
-              if (isDark) Color.White.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.95f),
-              if (isDark) CyberCyan.copy(alpha = 0.22f) else colors.outline.copy(alpha = 0.85f),
-              if (isDark) Color.White.copy(alpha = 0.14f) else colors.outline.copy(alpha = 0.55f)
-            )
-          ),
-          shape = RoundedCornerShape(34.dp)
-        )
-        .padding(horizontal = 8.dp)
-        .testTag("bottom_nav_bar"),
-      horizontalArrangement = Arrangement.SpaceEvenly,
-      verticalAlignment = Alignment.CenterVertically
+        .widthIn(max = 540.dp)
+        .testTag("bottom_nav_bar")
     ) {
-      val centerAccent = adaptiveCyan(isDark)
-      items.forEach { (tabIndex, label, icons) ->
-        val isSelected = selectedTab == tabIndex
-        val isCenterScanner = tabIndex == 2
-
-        val iconVector = if (isSelected) icons.first else icons.second
-        val iconTint by animateColorAsState(
-          targetValue = when {
-            isSelected -> Color.White
-            isCenterScanner -> centerAccent
-            else -> colors.onSurfaceVariant
-          },
-          label = "nav_tint"
-        )
-
-        Box(
-          modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .then(
-              if (isSelected) {
-                Modifier
-                  .background(CyberBrandGradient)
-                  .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-              } else if (isCenterScanner) {
-                Modifier
-                  .background(centerAccent.copy(alpha = if (isDark) 0.16f else 0.12f))
-                  .border(1.dp, centerAccent.copy(alpha = 0.6f), CircleShape)
-              } else {
-                Modifier.background(
-                  if (isDark) Color.White.copy(alpha = 0.06f) else colors.surfaceVariant.copy(alpha = 0.65f)
-                )
-              }
-            )
-            .clickable { onSelectTab(tabIndex) }
-            .testTag("nav_tab_$label"),
-          contentAlignment = Alignment.Center
+      items.forEach { item ->
+        val isSelected = selectedTab == item.index
+        val painter = rememberVectorPainter(if (isSelected) item.filledIcon else item.outlinedIcon)
+        LiquidBottomTab(
+          onClick = { onSelectTab(item.index) },
+          modifier = Modifier.testTag("nav_tab_${item.tag}")
         ) {
-          Icon(
-            imageVector = iconVector,
-            contentDescription = label,
-            tint = iconTint,
-            modifier = Modifier.size(if (isCenterScanner) 22.dp else 21.dp)
+          Box(
+            Modifier
+              .size(22.dp)
+              .paint(painter, colorFilter = iconColorFilter)
+          )
+          BasicText(
+            text = item.shortLabel,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+            style = TextStyle(
+              color = contentColor,
+              fontFamily = SpaceGrotesk,
+              fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+              fontSize = 10.sp
+            )
           )
         }
       }
@@ -695,6 +642,7 @@ fun CyberFloatingBottomBar(
   }
 }
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun LiquidGlassSwitch(
   checked: Boolean,
@@ -706,127 +654,17 @@ fun LiquidGlassSwitch(
 ) {
   val colors = MaterialTheme.colorScheme
   val isDark = colors.background.red < 0.5f
+  val surfaceColor = if (isDark) CyberSurface else colors.surface
+  val cardBackdrop = rememberCanvasBackdrop { drawRect(surfaceColor) }
 
-  val interactionSource = remember { MutableInteractionSource() }
-  val isPressed by interactionSource.collectIsPressedAsState()
-
-  val resolvedCheckedTrack = if (!isDark && checkedTrackColor == CyberCyan) {
-    Color(0xFF0096B4)
-  } else {
-    checkedTrackColor
-  }
-  val resolvedUncheckedTrack = uncheckedTrackColor ?: if (isDark) {
-    Color(0xFF1A3148)
-  } else {
-    Color(0xFFB3C5D9)
-  }
-
-  val trackColor by animateColorAsState(
-    targetValue = if (checked) resolvedCheckedTrack else resolvedUncheckedTrack,
-    animationSpec = tween(durationMillis = 220),
-    label = "liquid_switch_track"
+  LiquidToggle(
+    selected = { checked },
+    onSelect = { target ->
+      if (enabled && target != checked) {
+        onCheckedChange(target)
+      }
+    },
+    backdrop = cardBackdrop,
+    modifier = modifier.alpha(if (enabled) 1f else 0.5f)
   )
-
-  val thumbProgress by animateFloatAsState(
-    targetValue = if (checked) 1f else 0f,
-    animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
-    label = "liquid_switch_thumb"
-  )
-
-  val thumbWidthFactor by animateFloatAsState(
-    targetValue = if (isPressed && enabled) 1.12f else 1f,
-    animationSpec = spring(dampingRatio = 0.62f, stiffness = 460f),
-    label = "liquid_switch_scale"
-  )
-
-  val trackBackdrop = rememberLayerBackdrop()
-
-  Box(
-    modifier = modifier
-      .defaultMinSize(minWidth = 58.dp, minHeight = 48.dp)
-      .toggleable(
-        value = checked,
-        enabled = enabled,
-        role = Role.Switch,
-        interactionSource = interactionSource,
-        indication = null,
-        onValueChange = onCheckedChange
-      ),
-    contentAlignment = Alignment.Center
-  ) {
-    Box(
-      modifier = Modifier
-        .size(width = 58.dp, height = 32.dp)
-        .clip(CircleShape)
-    ) {
-      // Track layer captured by LayerBackdrop so the refractive glass droplet visibly distorts the track & rim
-      Box(
-        modifier = Modifier
-          .fillMaxSize()
-          .layerBackdrop(trackBackdrop)
-          .background(trackColor.copy(alpha = if (enabled) 0.92f else 0.42f), CircleShape)
-          .border(
-            width = 1.dp,
-            brush = Brush.verticalGradient(
-              listOf(
-                Color.White.copy(alpha = if (checked) 0.45f else 0.24f),
-                if (checked) checkedTrackColor.copy(alpha = 0.85f) else colors.outline.copy(alpha = 0.65f)
-              )
-            ),
-            shape = CircleShape
-          )
-      )
-
-      // Refractive Liquid Glass capsule droplet thumb
-      Box(
-        modifier = Modifier
-          .align(Alignment.CenterStart)
-          .offset {
-            val travelPx = 22.dp.roundToPx()
-            IntOffset(x = (3.dp.roundToPx() + (travelPx * thumbProgress)).toInt(), y = 0)
-          }
-          .size(width = 30.dp, height = 26.dp)
-          .scale(scaleX = thumbWidthFactor, scaleY = if (isPressed && enabled) 0.94f else 1f)
-          .drawBackdrop(
-            backdrop = trackBackdrop,
-            shape = { CircleShape },
-            effects = {
-              vibrancy()
-              blur(1.5.dp.toPx())
-              lens(
-                refractionHeight = 8.dp.toPx(),
-                refractionAmount = 16.dp.toPx(),
-                depthEffect = true,
-                chromaticAberration = true
-              )
-            },
-            highlight = { Highlight.Default },
-            shadow = {
-              Shadow(
-                radius = 6.dp,
-                color = Color.Black.copy(alpha = 0.25f)
-              )
-            },
-            onDrawSurface = {
-              // Translucent crystal droplet tint so the colored track & rim refract noticeably inside the glass
-              drawRect(
-                if (isDark) Color.White.copy(alpha = if (checked) 0.34f else 0.30f)
-                else Color.White.copy(alpha = if (checked) 0.72f else 0.85f)
-              )
-            }
-          )
-          .border(
-            width = 0.9.dp,
-            brush = Brush.verticalGradient(
-              listOf(
-                Color.White.copy(alpha = 0.95f),
-                if (isDark) Color.White.copy(alpha = 0.22f) else colors.outline.copy(alpha = 0.65f),
-                if (isDark) Color.White.copy(alpha = 0.55f) else colors.outline.copy(alpha = 0.45f)
-              )
-            ),
-            shape = CircleShape
-          )
-      )
-    }
-  }
 }

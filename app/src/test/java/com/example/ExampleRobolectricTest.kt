@@ -341,6 +341,23 @@ class ExampleRobolectricTest {
     vm.selectTab(4)
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("settings_screen").assertExists()
+
+    composeTestRule.onNodeWithTag("bottom_nav_bar").assertExists()
+    composeTestRule.onNodeWithTag("nav_tab_Scanner").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(2, vm.selectedTab.value)
+    composeTestRule.onNodeWithTag("scanner_screen").assertExists()
+
+    composeTestRule.onNodeWithTag("nav_tab_Settings").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(4, vm.selectedTab.value)
+
+    val beforeDev = vm.isDevMode.value
+    composeTestRule.onNodeWithTag("settings_screen")
+      .performScrollToNode(hasTestTag("settings_dev_mode_switch"))
+    composeTestRule.onNodeWithTag("settings_dev_mode_switch").performClick()
+    composeTestRule.waitForIdle()
+    assertEquals(!beforeDev, vm.isDevMode.value)
   }
 
   @Test
