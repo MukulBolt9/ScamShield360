@@ -62,7 +62,7 @@
         <!-- Quick Settings Tile for one-tap screen scan over any app -->
         <service
             android:name=".service.QuickScanTileService"
-            android:icon="@drawable/ic_launcher_foreground"
+            android:icon="@drawable/ic_notification_shield"
             android:label="Scan Screen"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
             android:exported="true">

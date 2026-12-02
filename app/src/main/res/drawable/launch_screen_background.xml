@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <color android:color="#071426" />
+    </item>
+    <item
+        android:width="180dp"
+        android:height="180dp"
+        android:drawable="@drawable/ic_splash_halo"
+        android:gravity="center" />
+    <item
+        android:width="148dp"
+        android:height="148dp"
+        android:drawable="@drawable/scamshield_phoenix_icon"
+        android:gravity="center" />
+</layer-list>
